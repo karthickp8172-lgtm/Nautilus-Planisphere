@@ -13,6 +13,7 @@
     const statusEl = document.getElementById("hud-status");
     const levelEl = document.getElementById("hud-level");
     const objectiveEl = document.getElementById("hud-objective");
+    const alignEl = document.getElementById("hud-align");
     const pressureEl = document.getElementById("hud-pressure");
     const coordsEl = document.getElementById("hud-coords");
     const zoomEl = document.getElementById("hud-zoom");
@@ -47,6 +48,9 @@
         zoom,
         calibratedCount,
         totalNodes,
+        activeGlyph,
+        alignmentPct,
+        inAlignmentZone,
         pressure,
         hasPressureGauge,
         portalCharge,
@@ -64,6 +68,14 @@
           } else {
             objectiveEl.textContent = `Nodes: ${calibratedCount}/${totalNodes}`;
           }
+        }
+        if (alignEl) {
+          if (activeGlyph) {
+            alignEl.textContent = `Align ${activeGlyph}: ${alignmentPct}%`;
+          } else {
+            alignEl.textContent = "Aligned: 100%";
+          }
+          alignEl.classList.toggle("is-locked-zone", Boolean(inAlignmentZone || !activeGlyph));
         }
         if (pressureEl) {
           pressureEl.classList.toggle("is-hidden", !hasPressureGauge);

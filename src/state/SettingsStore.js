@@ -126,13 +126,41 @@
       this._playTone(520, 320, 0.09, 0.11);
     }
 
+    playAlignEnter() {
+      this._playTone(620, 740, 0.07, 0.07);
+    }
+
+    /**
+     * Ascending pentatonic chime with subtle harmonic overtone on constellation match.
+     * @param {number} [stepIndex=0]
+     */
+    playNodeLocked(stepIndex = 0) {
+      const pentatonic = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.51, 1567.98];
+      const baseHz = pentatonic[Math.max(0, stepIndex) % pentatonic.length];
+      this._playTone(baseHz, baseHz * 1.02, 0.22, 0.16, "triangle");
+      this._playTone(baseHz * 1.5, baseHz * 1.5, 0.28, 0.08, "sine");
+    }
+
+    playLevelWon() {
+      const notes = [523.25, 659.25, 783.99, 1046.5];
+      notes.forEach((hz, idx) => {
+        this._playTone(hz, hz * 1.01, 0.28, 0.13, "triangle", idx * 0.08);
+      });
+    }
+
+    playHazardBuzz() {
+      this._playTone(145, 110, 0.14, 0.09, "sawtooth");
+    }
+
     /**
      * @param {number} startHz
      * @param {number} endHz
      * @param {number} durationSec
      * @param {number} baseGain
+     * @param {OscillatorType} [waveType="sine"]
+     * @param {number} [delaySec=0]
      */
-    _playTone(startHz, endHz, durationSec, baseGain) {
+    _playTone(startHz, endHz, durationSec, baseGain, waveType = "sine", delaySec = 0) {
       const settings = this.settingsStore.get();
       if (!settings.soundEffects || settings.masterVolume <= 0) return;
 
@@ -147,12 +175,12 @@
           this._ctx.resume().catch(() => {});
         }
 
-        const now = this._ctx.currentTime;
+        const now = this._ctx.currentTime + delaySec;
         const osc = this._ctx.createOscillator();
         const gain = this._ctx.createGain();
         const level = baseGain * (settings.masterVolume / 100);
 
-        osc.type = "sine";
+        osc.type = waveType;
         osc.frequency.setValueAtTime(startHz, now);
         osc.frequency.exponentialRampToValueAtTime(Math.max(40, endHz), now + durationSec);
 

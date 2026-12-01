@@ -498,6 +498,12 @@ body {
   font-weight: 700;
 }
 
+#hud-align.is-locked-zone {
+  color: #6df5b2;
+  font-weight: 700;
+  text-shadow: 0 0 8px rgba(109, 245, 178, 0.45);
+}
+
 /* Level Selection Cards (5 distinct sectors) */
 .level-grid {
   display: grid;

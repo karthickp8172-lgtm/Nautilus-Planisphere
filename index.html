@@ -30,6 +30,7 @@
       </div>
       <div class="hud-metrics">
         <span id="hud-objective">Nodes: 0/2</span>
+        <span id="hud-align">Align α: 0%</span>
         <span id="hud-pressure" class="is-hidden">Pressure: 0%</span>
         <span id="hud-fps">FPS: --</span>
         <span id="hud-coords">Bearing: 0.0°</span>
@@ -39,11 +40,12 @@
     </header>
 
     <aside class="hud-controls">
-      <span>Drag / Pointer: Aim Astrolabe</span>
-      <span>WASD / Arrows: Rotate &amp; Zoom</span>
-      <span>Wheel: Zoom</span>
-      <span>Space: Pause / Resume</span>
-      <span>Esc: Main Menu</span>
+      <span>Drag Wheel: Rotate Star-Wheel</span>
+      <span>A/D or &larr;/&rarr; (+Shift): Rotate / Fine</span>
+      <span>E / Enter: Quick Lock</span>
+      <span>Wheel / W / S: Zoom</span>
+      <span>Space: Pause</span>
+      <span>Esc: Menu</span>
     </aside>
 
     <main id="menu-overlay" class="menu-overlay" aria-label="Main Menu" aria-hidden="false">
@@ -110,7 +112,7 @@
           <div id="level-grid" class="level-grid" aria-live="polite"></div>
 
           <footer class="sci-panel__footer sci-panel__footer--between">
-            <span class="sci-panel__note">Align glowing constellation nodes with the zenith marker to complete a sector and unlock the next.</span>
+            <span class="sci-panel__note">Rotate the star-wheel to match each glowing glyph node into its target constellation socket.</span>
             <button id="levels-reset-btn" class="sci-btn sci-btn--compact sci-btn--subtle" type="button">
               <span class="sci-btn__label">Reset Progress</span>
             </button>
@@ -135,21 +137,21 @@
             <article class="info-card">
               <h3>Mission Objective</h3>
               <p>
-                Pilot the Nautilus Planisphere instrument through five deep oceanic trenches. Rotate
-                the astrolabe dial to align each glowing constellation node with the top zenith
-                marker, vent rising pressure on deeper dives, and unlock the Final Sky Portal.
+                Spin the Nautilus Planisphere star-wheel to match each glowing glyph node (α, β, γ…)
+                into its corresponding constellation socket on the celestial frame. Vent hull pressure
+                by locking matches and activate the Final Sky Portal in Sector 05.
               </p>
             </article>
 
             <article class="info-card">
               <h3>Astrolabe Controls</h3>
               <ul class="control-list">
-                <li><strong>Pointer Drag / Move</strong><span>Rotate dial &amp; parallax view</span></li>
-                <li><strong>A / D or &larr; / &rarr;</strong><span>Adjust astrolabe bearing</span></li>
-                <li><strong>W / S or &uarr; / &darr;</strong><span>Zoom optics in / out</span></li>
-                <li><strong>Mouse Wheel</strong><span>Fine magnification control</span></li>
-                <li><strong>Space</strong><span>Pause / resume simulation</span></li>
-                <li><strong>Esc</strong><span>Return to main menu</span></li>
+                <li><strong>Radial Drag (Mouse)</strong><span>Spin star-wheel with inertia</span></li>
+                <li><strong>A / D or &larr; / &rarr;</strong><span>Rotate star-wheel</span></li>
+                <li><strong>Shift + Rotate</strong><span>Fine precision calibration</span></li>
+                <li><strong>E / Enter</strong><span>Quick-lock pulse when aligned</span></li>
+                <li><strong>W / S or Wheel</strong><span>Zoom optics in / out</span></li>
+                <li><strong>Space / Esc</strong><span>Pause simulation / Main menu</span></li>
               </ul>
             </article>
           </div>
