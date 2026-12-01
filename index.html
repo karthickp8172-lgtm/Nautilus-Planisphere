@@ -10,7 +10,9 @@
   <script defer src="./src/engine/Renderer.js"></script>
   <script defer src="./src/engine/SceneManager.js"></script>
   <script defer src="./src/engine/Engine.js"></script>
+  <script defer src="./src/data/Levels.js"></script>
   <script defer src="./src/state/SettingsStore.js"></script>
+  <script defer src="./src/state/ProgressStore.js"></script>
   <script defer src="./src/scenes/MenuBackdropScene.js"></script>
   <script defer src="./src/scenes/PlanisphereScene.js"></script>
   <script defer src="./src/ui/MenuController.js"></script>
@@ -23,10 +25,12 @@
     <header class="hud-bar" aria-live="polite">
       <div class="hud-brand">
         <span class="hud-title">Nautilus Planisphere</span>
-        <span class="hud-subtitle" id="hud-level">Sector 01 — Abyssal Gate</span>
+        <span class="hud-subtitle" id="hud-level">Sector 01 — Abyssal Initiation</span>
         <span class="hud-subtitle" id="hud-status">Engine Active</span>
       </div>
       <div class="hud-metrics">
+        <span id="hud-objective">Nodes: 0/2</span>
+        <span id="hud-pressure" class="is-hidden">Pressure: 0%</span>
         <span id="hud-fps">FPS: --</span>
         <span id="hud-coords">Bearing: 0.0°</span>
         <span id="hud-zoom">Zoom: 1.00×</span>
@@ -92,69 +96,25 @@
 
       <!-- LEVEL SELECTION VIEW -->
       <section id="view-levels" class="menu-view" aria-hidden="true">
-        <div class="sci-panel">
+        <div class="sci-panel sci-panel--wide">
           <header class="sci-panel__header">
             <div>
-              <span class="sci-panel__eyebrow">NAVIGATION CHARTS</span>
+              <span class="sci-panel__eyebrow">NAVIGATION CHARTS // <span id="levels-progress-summary">1 / 5 UNLOCKED</span></span>
               <h2 class="sci-panel__title">Level Selection</h2>
             </div>
             <button class="sci-btn sci-btn--compact" type="button" data-action="back">
-              <span class="sci-btn__label">Back</span>
+              <span class="sci-btn__label">Back to Main Menu</span>
             </button>
           </header>
 
-          <div class="level-grid">
-            <button
-              class="level-card is-unlocked"
-              type="button"
-              data-action="launch-level"
-              data-level="1"
-              data-sector="Sector 01 — Abyssal Gate"
-            >
-              <div class="level-card__top">
-                <span class="level-card__code">LEVEL 01</span>
-                <span class="level-card__badge is-ready">READY</span>
-              </div>
-              <h3 class="level-card__name">Abyssal Gate</h3>
-              <p class="level-card__desc">
-                Calibrate the brass planisphere dial and lock onto the primary nautilus current.
-              </p>
-              <span class="level-card__cta">Dive to Sector 01 &rarr;</span>
-            </button>
+          <div id="level-grid" class="level-grid" aria-live="polite"></div>
 
-            <button class="level-card is-locked" type="button" disabled>
-              <div class="level-card__top">
-                <span class="level-card__code">LEVEL 02</span>
-                <span class="level-card__badge">LOCKED</span>
-              </div>
-              <h3 class="level-card__name">Bathyal Spire</h3>
-              <p class="level-card__desc">
-                Thermal vent interference and counter-rotating tide rings. Unlocks in Phase 03.
-              </p>
+          <footer class="sci-panel__footer sci-panel__footer--between">
+            <span class="sci-panel__note">Align glowing constellation nodes with the zenith marker to complete a sector and unlock the next.</span>
+            <button id="levels-reset-btn" class="sci-btn sci-btn--compact sci-btn--subtle" type="button">
+              <span class="sci-btn__label">Reset Progress</span>
             </button>
-
-            <button class="level-card is-locked" type="button" disabled>
-              <div class="level-card__top">
-                <span class="level-card__code">LEVEL 03</span>
-                <span class="level-card__badge">LOCKED</span>
-              </div>
-              <h3 class="level-card__name">Hadal Trench</h3>
-              <p class="level-card__desc">
-                Deep bioluminescent drift under extreme pressure anomalies. Unlocks in Phase 03.
-              </p>
-            </button>
-
-            <button class="level-card is-locked" type="button" disabled>
-              <div class="level-card__top">
-                <span class="level-card__code">LEVEL 04</span>
-                <span class="level-card__badge">LOCKED</span>
-              </div>
-              <h3 class="level-card__name">Planisphere Core</h3>
-              <p class="level-card__desc">
-                Final harmonic alignment inside the sunken observatory. Unlocks in Phase 03.
-              </p>
-            </button>
-          </div>
+          </footer>
         </div>
       </section>
 
@@ -175,9 +135,9 @@
             <article class="info-card">
               <h3>Mission Objective</h3>
               <p>
-                Pilot the Nautilus Planisphere instrument through deep oceanic trenches. Rotate the
-                astrolabe ring, adjust optical magnification, and track orbital waypoints across the
-                abyssal chart.
+                Pilot the Nautilus Planisphere instrument through five deep oceanic trenches. Rotate
+                the astrolabe dial to align each glowing constellation node with the top zenith
+                marker, vent rising pressure on deeper dives, and unlock the Final Sky Portal.
               </p>
             </article>
 
@@ -300,6 +260,28 @@
         </div>
       </section>
     </main>
+    <!-- IN-GAME OUTCOME MODAL -->
+    <div id="game-outcome-overlay" class="outcome-overlay is-hidden" aria-hidden="true">
+      <div class="outcome-card">
+        <span id="outcome-eyebrow" class="sci-panel__eyebrow">CALIBRATION COMPLETE</span>
+        <h2 id="outcome-title" class="outcome-card__title">Abyssal Initiation Cleared</h2>
+        <p id="outcome-desc" class="outcome-card__desc"></p>
+        <div class="outcome-actions">
+          <button id="outcome-next-btn" class="sci-btn sci-btn--primary" type="button">
+            <span class="sci-btn__label">Next Level</span>
+          </button>
+          <button id="outcome-retry-btn" class="sci-btn" type="button">
+            <span class="sci-btn__label">Replay Level</span>
+          </button>
+          <button id="outcome-levels-btn" class="sci-btn" type="button">
+            <span class="sci-btn__label">Level Selection</span>
+          </button>
+          <button id="outcome-menu-btn" class="sci-btn" type="button">
+            <span class="sci-btn__label">Back to Main Menu</span>
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <noscript>

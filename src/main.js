@@ -12,10 +12,13 @@
     const fpsEl = document.getElementById("hud-fps");
     const statusEl = document.getElementById("hud-status");
     const levelEl = document.getElementById("hud-level");
+    const objectiveEl = document.getElementById("hud-objective");
+    const pressureEl = document.getElementById("hud-pressure");
     const coordsEl = document.getElementById("hud-coords");
     const zoomEl = document.getElementById("hud-zoom");
 
     const settingsStore = new Nautilus.SettingsStore();
+    const progressStore = new Nautilus.ProgressStore();
     const soundCue = new Nautilus.SoundCue(settingsStore);
 
     const engine = new Nautilus.Engine({
@@ -34,14 +37,61 @@
       settingsStore,
     });
 
+    let menuController = null;
+
     const planisphereScene = new Nautilus.PlanisphereScene({
       settingsStore,
-      onMetrics: ({ bearingDeg, zoom }) => {
+      soundCue,
+      onMetrics: ({
+        bearingDeg,
+        zoom,
+        calibratedCount,
+        totalNodes,
+        pressure,
+        hasPressureGauge,
+        portalCharge,
+        hasPortalCore,
+      }) => {
         if (coordsEl) {
           coordsEl.textContent = `Bearing: ${bearingDeg.toFixed(1)}°`;
         }
         if (zoomEl) {
           zoomEl.textContent = `Zoom: ${zoom.toFixed(2)}×`;
+        }
+        if (objectiveEl) {
+          if (hasPortalCore && calibratedCount === totalNodes) {
+            objectiveEl.textContent = `Portal: ${Math.round(portalCharge * 100)}%`;
+          } else {
+            objectiveEl.textContent = `Nodes: ${calibratedCount}/${totalNodes}`;
+          }
+        }
+        if (pressureEl) {
+          pressureEl.classList.toggle("is-hidden", !hasPressureGauge);
+          if (hasPressureGauge) {
+            const pct = Math.round(pressure);
+            pressureEl.textContent = `Pressure: ${pct}%`;
+            pressureEl.classList.toggle("is-warning", pct >= 50 && pct < 80);
+            pressureEl.classList.toggle("is-critical", pct >= 80);
+          }
+        }
+      },
+      onLevelComplete: ({ level }) => {
+        const { newlyUnlocked } = progressStore.completeLevel(level);
+        if (menuController) {
+          menuController.showOutcome({
+            type: "won",
+            level,
+            newlyUnlocked,
+          });
+        }
+      },
+      onLevelFailed: ({ level, reason }) => {
+        if (menuController) {
+          menuController.showOutcome({
+            type: "failed",
+            level,
+            reason,
+          });
         }
       },
     });
@@ -50,9 +100,10 @@
     engine.registerScene("planisphere", planisphereScene);
     engine.start("menu");
 
-    const menuController = new Nautilus.MenuController({
+    menuController = new Nautilus.MenuController({
       engine,
       settingsStore,
+      progressStore,
       soundCue,
       onLaunchLevel: ({ sectorName }) => {
         if (levelEl) {
@@ -61,9 +112,10 @@
       },
     });
 
-    // Expose engine & menu controller for debugging and verification
+    // Expose engine, stores, and menu controller for debugging and verification
     Nautilus.activeEngine = engine;
     Nautilus.settingsStore = settingsStore;
+    Nautilus.progressStore = progressStore;
     Nautilus.menuController = menuController;
 
     window.addEventListener("beforeunload", () => {

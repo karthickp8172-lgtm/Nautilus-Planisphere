@@ -12,14 +12,15 @@
   };
 
   /**
-   * Controls the sci-fi Main Menu overlay, sub-screens, transitions,
-   * settings bindings, and Level 1 launch flow.
+   * Controls the sci-fi Main Menu overlay, 5-slot Level Selection, transitions,
+   * settings bindings, and in-game completion/retry outcome modal.
    */
   class MenuController {
     /**
      * @param {object} options
      * @param {import("../engine/Engine.js").Engine} options.engine
      * @param {import("../state/SettingsStore.js").SettingsStore} options.settingsStore
+     * @param {import("../state/ProgressStore.js").ProgressStore} options.progressStore
      * @param {import("../state/SettingsStore.js").SoundCue} [options.soundCue]
      * @param {(payload: { level: number, sectorName: string }) => void} [options.onLaunchLevel]
      * @param {() => void} [options.onReturnMenu]
@@ -27,12 +28,14 @@
     constructor({
       engine,
       settingsStore,
+      progressStore,
       soundCue = null,
       onLaunchLevel = null,
       onReturnMenu = null,
     }) {
       this.engine = engine;
       this.settingsStore = settingsStore;
+      this.progressStore = progressStore;
       this.soundCue = soundCue;
       this.onLaunchLevel = onLaunchLevel;
       this.onReturnMenu = onReturnMenu;
@@ -40,9 +43,22 @@
       this.appShell = document.getElementById("app");
       this.overlay = document.getElementById("menu-overlay");
       this.returnBtn = document.getElementById("hud-menu-btn");
+      this.levelGrid = document.getElementById("level-grid");
+      this.progressSummary = document.getElementById("levels-progress-summary");
+      this.resetProgressBtn = document.getElementById("levels-reset-btn");
+
+      this.outcomeOverlay = document.getElementById("game-outcome-overlay");
+      this.outcomeEyebrow = document.getElementById("outcome-eyebrow");
+      this.outcomeTitle = document.getElementById("outcome-title");
+      this.outcomeDesc = document.getElementById("outcome-desc");
+      this.outcomeNextBtn = document.getElementById("outcome-next-btn");
+      this.outcomeRetryBtn = document.getElementById("outcome-retry-btn");
+      this.outcomeLevelsBtn = document.getElementById("outcome-levels-btn");
+      this.outcomeMenuBtn = document.getElementById("outcome-menu-btn");
 
       this.currentView = "home";
       this.isOpen = true;
+      this._activeLevel = 1;
       this._isTransitioning = false;
       this._transitionTimer = null;
 
@@ -61,6 +77,8 @@
 
       this._bindEvents();
       this._bindSettingsControls();
+      this._bindProgressControls();
+      this._bindOutcomeControls();
       this._syncViewClasses("home");
     }
 
@@ -74,6 +92,7 @@
         this._transitionTimer = null;
       }
 
+      this.hideOutcome();
       this.isOpen = true;
       this._isTransitioning = false;
 
@@ -129,7 +148,7 @@
         this._isTransitioning = false;
         this._transitionTimer = null;
 
-        const focusTarget = nextEl.querySelector("button, select, input");
+        const focusTarget = nextEl.querySelector("button:not(:disabled), select, input");
         if (focusTarget instanceof HTMLElement) {
           focusTarget.focus({ preventScroll: true });
         }
@@ -137,13 +156,20 @@
     }
 
     /**
-     * Smoothly closes the menu and launches Level 1 (or specified unlocked level).
+     * Smoothly closes the menu and launches an unlocked level.
      * @param {number} [level=1]
-     * @param {string} [sectorName="Sector 01 — Abyssal Gate"]
+     * @param {string} [sectorName]
      */
-    launchLevel(level = 1, sectorName = "Sector 01 — Abyssal Gate") {
+    launchLevel(level = 1, sectorName = null) {
+      const cfg = Nautilus.getLevelConfig(level);
+      if (!this.progressStore.isUnlocked(cfg.id)) {
+        return;
+      }
       if (this._isTransitioning) return;
+
+      this.hideOutcome();
       this._isTransitioning = true;
+      this._activeLevel = cfg.id;
 
       if (this.soundCue) {
         this.soundCue.playSelect();
@@ -154,6 +180,8 @@
         this.overlay.setAttribute("aria-hidden", "true");
       }
 
+      const resolvedName = sectorName || cfg.sectorName;
+
       this._transitionTimer = setTimeout(() => {
         this.isOpen = false;
         this._isTransitioning = false;
@@ -163,14 +191,85 @@
           this.appShell.classList.remove("is-in-menu");
         }
 
-        const payload = { level, sectorName };
+        const payload = { level: cfg.id, sectorName: resolvedName };
         this.engine.resume();
         this.engine.scenes.switchTo("planisphere", this.engine.context, payload);
 
         if (this.onLaunchLevel) {
           this.onLaunchLevel(payload);
         }
-      }, 280);
+      }, 240);
+    }
+
+    /**
+     * Displays the level completion or pressure-breach modal over the active gameplay canvas.
+     * @param {object} info
+     * @param {"won" | "failed"} info.type
+     * @param {number} info.level
+     * @param {number | null} [info.newlyUnlocked]
+     * @param {string} [info.reason]
+     */
+    showOutcome({ type, level, newlyUnlocked = null, reason = "" }) {
+      if (!this.outcomeOverlay) return;
+      const cfg = Nautilus.getLevelConfig(level);
+      this._activeLevel = cfg.id;
+
+      if (type === "won") {
+        if (this.outcomeEyebrow) {
+          this.outcomeEyebrow.textContent = `${cfg.code} // CALIBRATION COMPLETE`;
+        }
+        if (this.outcomeTitle) {
+          this.outcomeTitle.textContent =
+            cfg.id === 5 ? "Final Sky Portal Activated" : `${cfg.title} Cleared`;
+        }
+        if (this.outcomeDesc) {
+          if (newlyUnlocked) {
+            const nextCfg = Nautilus.getLevelConfig(newlyUnlocked);
+            this.outcomeDesc.textContent = `${nextCfg.code}: ${nextCfg.title} is now unlocked in Level Selection.`;
+          } else if (cfg.id === 5) {
+            this.outcomeDesc.textContent =
+              "All five abyssal planisphere sectors calibrated and the Final Sky Portal is open.";
+          } else {
+            this.outcomeDesc.textContent =
+              "Sector calibration verified. Proceed to the next trench or replay for mastery.";
+          }
+        }
+        if (this.outcomeNextBtn) {
+          const hasNext = cfg.id < Nautilus.LEVELS.length && this.progressStore.isUnlocked(cfg.id + 1);
+          this.outcomeNextBtn.classList.toggle("is-hidden", !hasNext);
+        }
+        if (this.outcomeRetryBtn) {
+          const label = this.outcomeRetryBtn.querySelector(".sci-btn__label");
+          if (label) label.textContent = "Replay Level";
+        }
+      } else {
+        if (this.outcomeEyebrow) {
+          this.outcomeEyebrow.textContent = `${cfg.code} // CRITICAL PRESSURE`;
+        }
+        if (this.outcomeTitle) {
+          this.outcomeTitle.textContent = "Hull Pressure Overload";
+        }
+        if (this.outcomeDesc) {
+          this.outcomeDesc.textContent =
+            reason || "Abyssal pressure exceeded hull limits before all nodes locked.";
+        }
+        if (this.outcomeNextBtn) {
+          this.outcomeNextBtn.classList.add("is-hidden");
+        }
+        if (this.outcomeRetryBtn) {
+          const label = this.outcomeRetryBtn.querySelector(".sci-btn__label");
+          if (label) label.textContent = "Retry Level";
+        }
+      }
+
+      this.outcomeOverlay.classList.remove("is-hidden");
+      this.outcomeOverlay.setAttribute("aria-hidden", "false");
+    }
+
+    hideOutcome() {
+      if (!this.outcomeOverlay) return;
+      this.outcomeOverlay.classList.add("is-hidden");
+      this.outcomeOverlay.setAttribute("aria-hidden", "true");
     }
 
     destroy() {
@@ -188,6 +287,9 @@
       if (this._unsubscribeSettings) {
         this._unsubscribeSettings();
       }
+      if (this._unsubscribeProgress) {
+        this._unsubscribeProgress();
+      }
     }
 
     _bindEvents() {
@@ -199,6 +301,114 @@
         this.returnBtn.addEventListener("click", this._onReturnClick);
       }
       window.addEventListener("keydown", this._onKeyDown);
+    }
+
+    _bindProgressControls() {
+      if (this.progressStore) {
+        this._unsubscribeProgress = this.progressStore.subscribe((progress) => {
+          this._renderLevelCards(progress);
+        });
+      }
+
+      if (this.resetProgressBtn) {
+        this.resetProgressBtn.addEventListener("click", () => {
+          this.progressStore.reset();
+          if (this.soundCue) {
+            this.soundCue.playBack();
+          }
+        });
+      }
+    }
+
+    _bindOutcomeControls() {
+      if (this.outcomeNextBtn) {
+        this.outcomeNextBtn.addEventListener("click", () => {
+          this.launchLevel(this._activeLevel + 1);
+        });
+      }
+      if (this.outcomeRetryBtn) {
+        this.outcomeRetryBtn.addEventListener("click", () => {
+          this.launchLevel(this._activeLevel);
+        });
+      }
+      if (this.outcomeLevelsBtn) {
+        this.outcomeLevelsBtn.addEventListener("click", () => {
+          this.openMenu("levels");
+        });
+      }
+      if (this.outcomeMenuBtn) {
+        this.outcomeMenuBtn.addEventListener("click", () => {
+          this.openMenu("home");
+        });
+      }
+    }
+
+    /**
+     * Renders all 5 level cards with current locked/unlocked/completed states.
+     * @param {{ highestUnlocked: number, completedLevels: number[] }} progress
+     */
+    _renderLevelCards(progress) {
+      if (!this.levelGrid) return;
+
+      if (this.progressSummary) {
+        this.progressSummary.textContent = `${progress.highestUnlocked} / ${Nautilus.LEVELS.length} UNLOCKED`;
+      }
+
+      this.levelGrid.innerHTML = "";
+
+      for (const lvl of Nautilus.LEVELS) {
+        const unlocked = lvl.id <= progress.highestUnlocked;
+        const completed = progress.completedLevels.includes(lvl.id);
+
+        const card = document.createElement("button");
+        card.type = "button";
+        card.className = `level-card ${unlocked ? "is-unlocked" : "is-locked"}`;
+        card.style.setProperty("--level-accent", lvl.accent);
+        card.style.setProperty("--level-accent-soft", lvl.accentSoft);
+        card.setAttribute("data-level", String(lvl.id));
+
+        if (unlocked) {
+          card.setAttribute("data-action", "launch-level");
+          card.setAttribute("data-sector", lvl.sectorName);
+        } else {
+          card.disabled = true;
+        }
+
+        const badgeClass = completed
+          ? "level-card__badge is-cleared"
+          : unlocked
+            ? "level-card__badge is-ready"
+            : "level-card__badge";
+        const badgeText = completed ? "CLEARED" : unlocked ? "UNLOCKED" : "LOCKED";
+
+        const pipsHtml = Array.from({ length: 5 }, (_, idx) => {
+          const filled = idx < lvl.difficultyRank ? "is-filled" : "";
+          return `<span class="difficulty-pip ${filled}"></span>`;
+        }).join("");
+
+        const featuresHtml = lvl.features.map((f) => `<li>${f}</li>`).join("");
+
+        const ctaText = unlocked
+          ? `Dive to ${lvl.code} \u2192`
+          : `Complete Level 0${lvl.id - 1} to Unlock`;
+
+        card.innerHTML = `
+          <div class="level-card__top">
+            <span class="level-card__code">${lvl.code}</span>
+            <span class="${badgeClass}">${badgeText}</span>
+          </div>
+          <h3 class="level-card__name">${lvl.title}</h3>
+          <div class="level-card__difficulty">
+            <span>${lvl.difficultyLabel}</span>
+            <span class="difficulty-pips" aria-hidden="true">${pipsHtml}</span>
+          </div>
+          <p class="level-card__desc">${lvl.description}</p>
+          <ul class="level-card__features">${featuresHtml}</ul>
+          <span class="level-card__cta">${ctaText}</span>
+        `;
+
+        this.levelGrid.appendChild(card);
+      }
     }
 
     _bindSettingsControls() {
@@ -281,7 +491,7 @@
       const action = actionEl.getAttribute("data-action");
       switch (action) {
         case "play":
-          this.launchLevel(1, "Sector 01 — Abyssal Gate");
+          this.launchLevel(1);
           break;
         case "levels":
           if (this.soundCue) this.soundCue.playSelect();
@@ -305,9 +515,8 @@
           break;
         case "launch-level": {
           const levelNum = Number(actionEl.getAttribute("data-level") || "1");
-          const sectorName =
-            actionEl.getAttribute("data-sector") || `Sector 0${levelNum}`;
-          if (!actionEl.hasAttribute("disabled")) {
+          const sectorName = actionEl.getAttribute("data-sector") || null;
+          if (!actionEl.hasAttribute("disabled") && this.progressStore.isUnlocked(levelNum)) {
             this.launchLevel(levelNum, sectorName);
           }
           break;
