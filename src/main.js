@@ -262,6 +262,13 @@
     engine.registerScene("planisphere", planisphereScene);
     engine.start("menu");
 
+    const loadingScreen = document.getElementById("loading-screen");
+    if (loadingScreen) {
+      requestAnimationFrame(() => {
+        loadingScreen.classList.add("is-done");
+      });
+    }
+
     menuController = new Nautilus.MenuController({
       engine,
       settingsStore,

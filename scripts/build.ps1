@@ -153,6 +153,11 @@ $prodIndexPath = Join-Path $OutDir "index.html"
 [System.IO.File]::WriteAllText($prodIndexPath, $prodHtml, [System.Text.UTF8Encoding]::new($false))
 [System.IO.File]::WriteAllText((Join-Path $OutDir ".nojekyll"), "", [System.Text.UTF8Encoding]::new($false))
 
+$assetsDir = Join-Path $Root "assets"
+if (Test-Path -LiteralPath $assetsDir) {
+  Copy-Item -Path $assetsDir -Destination (Join-Path $OutDir "assets") -Recurse -Force
+}
+
 Write-Output ("BUILD_OK OUT=" + $OutDir)
 Write-Output ("SCRIPTS_BUNDLED=" + $scriptMatches.Count)
 Write-Output ("JS_RAW_BYTES=" + $rawJsBytes + " JS_MIN_BYTES=" + $minJsBytes)

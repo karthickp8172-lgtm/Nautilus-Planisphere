@@ -3,10 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="application-name" content="Nautilus Planisphere">
   <meta name="theme-color" content="#050b14">
   <meta name="description" content="Nautilus Planisphere — Underwater celestial astrolabe constellation puzzle and survival game built with HTML5 Canvas and Vanilla JS.">
-  <title>Nautilus Planisphere</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23050b14' stroke='%23d4af6a' stroke-width='3'/%3E%3Ccircle cx='32' cy='32' r='18' fill='none' stroke='%234ef2e4' stroke-width='2'/%3E%3Cpolygon points='32,8 37,32 32,27 27,32' fill='%234ef2e4'/%3E%3Ccircle cx='32' cy='32' r='4' fill='%23d4af6a'/%3E%3C/svg%3E">
+  <meta property="og:title" content="Nautilus Planisphere">
+  <meta property="og:description" content="Chart bioluminescent currents, master multi-node constellations, and awaken The Final Portal.">
+  <meta property="og:type" content="website">
+  <title>Nautilus Planisphere — Celestial Abyssal Astrolabe</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Ccircle cx='60' cy='60' r='56' fill='%23050b14' stroke='%23d4af6a' stroke-width='5'/%3E%3Cpath d='M60 60 C60 54,67 54,68 60 C69 69,57 73,50 67 C41 59,44 43,56 38 C72 32,87 45,86 63' fill='none' stroke='%234ef2e4' stroke-width='5' stroke-linecap='round'/%3E%3Cpolygon points='60,16 66,54 60,46 54,54' fill='%23eaf4ff'/%3E%3Ccircle cx='60' cy='60' r='7' fill='%23d4af6a'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="./styles/main.css">
   <script defer src="./src/engine/GameLoop.js"></script>
   <script defer src="./src/engine/InputManager.js"></script>
@@ -27,10 +31,44 @@
 </head>
 <body>
   <div id="app" class="app-shell is-in-menu">
+    <!-- SHARED VECTOR BRAND EMBLEM -->
+    <svg class="svg-defs" aria-hidden="true">
+      <defs>
+        <symbol id="np-emblem" viewBox="0 0 120 120">
+          <circle cx="60" cy="60" r="55" fill="#061428" stroke="#1f3b5c" stroke-width="2"/>
+          <circle cx="60" cy="60" r="51" fill="none" stroke="#d4af6a" stroke-width="4"/>
+          <circle cx="60" cy="60" r="42" fill="none" stroke="#4ef2e4" stroke-opacity="0.45" stroke-width="1.3" stroke-dasharray="4 4"/>
+          <g stroke="#d4af6a" stroke-width="2" stroke-linecap="round">
+            <line x1="60" y1="6" x2="60" y2="14"/>
+            <line x1="60" y1="106" x2="60" y2="114"/>
+            <line x1="6" y1="60" x2="14" y2="60"/>
+            <line x1="106" y1="60" x2="114" y2="60"/>
+          </g>
+          <path d="M60 60 C60 54, 67 54, 68 60 C69 69, 57 73, 50 67 C41 59, 44 43, 56 38 C72 32, 87 45, 86 63 C85 83, 66 95, 47 90 C31 85, 22 69, 25 52" fill="none" stroke="#4ef2e4" stroke-width="2.6" stroke-linecap="round"/>
+          <path d="M60 16 L64.5 53 L102 60 L64.5 67 L60 104 L55.5 67 L18 60 L55.5 53 Z" fill="#4ef2e4" fill-opacity="0.18" stroke="#4ef2e4" stroke-width="1.2" stroke-linejoin="round"/>
+          <polygon points="60,18 64,54 60,48 56,54" fill="#eaf4ff"/>
+          <circle cx="60" cy="60" r="6" fill="#d4af6a" stroke="#030913" stroke-width="1.5"/>
+        </symbol>
+      </defs>
+    </svg>
+
+    <!-- BRANDED LOADING SPLASH -->
+    <div id="loading-screen" class="loading-screen" role="status" aria-label="Loading Nautilus Planisphere">
+      <div class="loading-screen__inner">
+        <svg class="np-logo np-logo--loading" aria-hidden="true"><use href="#np-emblem"/></svg>
+        <div class="loading-screen__title">NAUTILUS PLANISPHERE</div>
+        <div class="loading-screen__subtitle">CELESTIAL ABYSSAL NAVIGATION</div>
+        <div class="loading-bar" aria-hidden="true">
+          <span class="loading-bar__fill"></span>
+        </div>
+      </div>
+    </div>
+
     <canvas id="game-canvas" aria-label="Nautilus Planisphere Game Canvas"></canvas>
 
     <header class="hud-bar" aria-live="polite">
       <div class="hud-brand">
+        <svg class="np-logo np-logo--hud" aria-hidden="true"><use href="#np-emblem"/></svg>
         <span class="hud-title">Nautilus Planisphere</span>
         <span class="hud-subtitle" id="hud-level">Sector 01 — Abyssal Initiation</span>
         <span class="hud-difficulty" id="hud-difficulty">BEGINNER</span>
@@ -71,8 +109,14 @@
       <!-- HOME VIEW -->
       <section id="view-home" class="menu-view is-active" aria-hidden="false">
         <div class="menu-hero">
-          <div class="menu-eyebrow">DEEP TRENCH TELEMETRY // BUILD 02.0</div>
-          <h1 class="menu-title" data-text="NAUTILUS PLANISPHERE">NAUTILUS PLANISPHERE</h1>
+          <div class="menu-eyebrow">CELESTIAL ABYSSAL ASTROLABE // EXPEDITION EDITION</div>
+          <div class="brand-lockup">
+            <svg class="np-logo np-logo--hero" aria-hidden="true"><use href="#np-emblem"/></svg>
+            <div>
+              <h1 class="menu-title" data-text="NAUTILUS PLANISPHERE">NAUTILUS PLANISPHERE</h1>
+              <p class="brand-subtitle">Nautical Astrolabe &amp; Deep-Trench Navigation</p>
+            </div>
+          </div>
           <p class="menu-tagline">
             Chart bioluminescent currents and align the abyssal astrolabe across the sunken sky.
           </p>
@@ -117,9 +161,12 @@
       <section id="view-levels" class="menu-view" aria-hidden="true">
         <div class="sci-panel sci-panel--wide">
           <header class="sci-panel__header">
-            <div>
-              <span class="sci-panel__eyebrow">NAVIGATION CHARTS // <span id="levels-progress-summary">1 / 5 UNLOCKED</span></span>
-              <h2 class="sci-panel__title">Level Selection</h2>
+            <div class="panel-brand">
+              <svg class="np-logo np-logo--panel" aria-hidden="true"><use href="#np-emblem"/></svg>
+              <div>
+                <span class="sci-panel__eyebrow">NAVIGATION CHARTS // <span id="levels-progress-summary">1 / 5 UNLOCKED</span></span>
+                <h2 class="sci-panel__title">Level Selection</h2>
+              </div>
             </div>
             <button class="sci-btn sci-btn--compact" type="button" data-action="back">
               <span class="sci-btn__label">Back to Main Menu</span>
@@ -141,9 +188,12 @@
       <section id="view-howto" class="menu-view" aria-hidden="true">
         <div class="sci-panel">
           <header class="sci-panel__header">
-            <div>
-              <span class="sci-panel__eyebrow">PILOT BRIEFING</span>
-              <h2 class="sci-panel__title">How to Play</h2>
+            <div class="panel-brand">
+              <svg class="np-logo np-logo--panel" aria-hidden="true"><use href="#np-emblem"/></svg>
+              <div>
+                <span class="sci-panel__eyebrow">PILOT BRIEFING</span>
+                <h2 class="sci-panel__title">How to Play</h2>
+              </div>
             </div>
             <button class="sci-btn sci-btn--compact" type="button" data-action="back">
               <span class="sci-btn__label">Back</span>
@@ -156,7 +206,7 @@
               <p>
                 Spin the Nautilus Planisphere star-wheel to match each glowing glyph node (α, β, γ…)
                 into its corresponding constellation socket on the celestial frame. Vent hull pressure
-                by locking matches and activate the Final Sky Portal in Sector 05.
+                by locking matches and activate The Final Portal in Level 05.
               </p>
             </article>
 
@@ -179,9 +229,12 @@
       <section id="view-settings" class="menu-view" aria-hidden="true">
         <div class="sci-panel">
           <header class="sci-panel__header">
-            <div>
-              <span class="sci-panel__eyebrow">SYSTEM CONFIGURATION</span>
-              <h2 class="sci-panel__title">Settings</h2>
+            <div class="panel-brand">
+              <svg class="np-logo np-logo--panel" aria-hidden="true"><use href="#np-emblem"/></svg>
+              <div>
+                <span class="sci-panel__eyebrow">SYSTEM CONFIGURATION</span>
+                <h2 class="sci-panel__title">Settings</h2>
+              </div>
             </div>
             <button class="sci-btn sci-btn--compact" type="button" data-action="back">
               <span class="sci-btn__label">Back</span>
@@ -249,9 +302,12 @@
       <section id="view-credits" class="menu-view" aria-hidden="true">
         <div class="sci-panel">
           <header class="sci-panel__header">
-            <div>
-              <span class="sci-panel__eyebrow">NAUTILUS PLANISPHERE // EXPEDITION ARCHIVE</span>
-              <h2 class="sci-panel__title">Credits</h2>
+            <div class="panel-brand">
+              <svg class="np-logo np-logo--panel" aria-hidden="true"><use href="#np-emblem"/></svg>
+              <div>
+                <span class="sci-panel__eyebrow">NAUTILUS PLANISPHERE // EXPEDITION ARCHIVE</span>
+                <h2 class="sci-panel__title">Credits</h2>
+              </div>
             </div>
             <button class="sci-btn sci-btn--compact" type="button" data-action="back">
               <span class="sci-btn__label">Back</span>
@@ -289,8 +345,13 @@
     <!-- IN-GAME OUTCOME MODAL -->
     <div id="game-outcome-overlay" class="outcome-overlay is-hidden" aria-hidden="true">
       <div class="outcome-card">
-        <span id="outcome-eyebrow" class="sci-panel__eyebrow">CALIBRATION COMPLETE</span>
-        <h2 id="outcome-title" class="outcome-card__title">Abyssal Initiation Cleared</h2>
+        <div class="outcome-header">
+          <svg class="np-logo np-logo--panel" aria-hidden="true"><use href="#np-emblem"/></svg>
+          <div>
+            <span id="outcome-eyebrow" class="sci-panel__eyebrow">CALIBRATION COMPLETE</span>
+            <h2 id="outcome-title" class="outcome-card__title">Abyssal Initiation Cleared</h2>
+          </div>
+        </div>
         <p id="outcome-desc" class="outcome-card__desc"></p>
         <div id="outcome-stats" class="outcome-stats is-hidden" aria-live="polite"></div>
         <div id="outcome-achievements" class="outcome-achievements is-hidden" aria-live="polite"></div>
