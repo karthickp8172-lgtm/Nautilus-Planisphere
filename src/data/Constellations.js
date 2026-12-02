@@ -1,0 +1,298 @@
+(function (root) {
+  "use strict";
+
+  const Nautilus = (root.Nautilus = root.Nautilus || {});
+  const DEG = Math.PI / 180;
+
+  /**
+   * Unique celestial constellation patterns organized by level (1–5).
+   * Each star uses polar coordinates relative to the planisphere center:
+   * - angle: target celestial angle in radians
+   * - ringFrac: radial fraction of baseRadius (0.28..0.84)
+   * - edges: pairs of star indices forming the constellation diagram
+   */
+  const LEVEL_CONSTELLATIONS = Object.freeze({
+    1: [
+      {
+        id: "abyssal-dyad",
+        name: "Abyssal Dyad",
+        subtitle: "2-Star Alignment",
+        initialOffset: 78 * DEG,
+        stars: [
+          { glyph: "α", angle: -90 * DEG, ringFrac: 0.54 },
+          { glyph: "β", angle: 90 * DEG, ringFrac: 0.54 },
+        ],
+        edges: [[0, 1]],
+      },
+      {
+        id: "nautilus-triad",
+        name: "Nautilus Triad",
+        subtitle: "3-Star Triangle",
+        initialOffset: -108 * DEG,
+        stars: [
+          { glyph: "α", angle: -90 * DEG, ringFrac: 0.64 },
+          { glyph: "β", angle: 30 * DEG, ringFrac: 0.52 },
+          { glyph: "γ", angle: 150 * DEG, ringFrac: 0.52 },
+        ],
+        edges: [
+          [0, 1],
+          [1, 2],
+          [2, 0],
+        ],
+      },
+    ],
+    2: [
+      {
+        id: "bathyal-diamond",
+        name: "Bathyal Diamond",
+        subtitle: "4-Star Prism",
+        initialOffset: 118 * DEG,
+        stars: [
+          { glyph: "α", angle: -90 * DEG, ringFrac: 0.72 },
+          { glyph: "β", angle: 0 * DEG, ringFrac: 0.46 },
+          { glyph: "γ", angle: 90 * DEG, ringFrac: 0.72 },
+          { glyph: "δ", angle: 180 * DEG, ringFrac: 0.46 },
+        ],
+        edges: [
+          [0, 1],
+          [1, 2],
+          [2, 3],
+          [3, 0],
+          [1, 3],
+        ],
+      },
+      {
+        id: "tidal-trident",
+        name: "Tidal Trident",
+        subtitle: "4-Star Fork",
+        initialOffset: -134 * DEG,
+        stars: [
+          { glyph: "α", angle: -125 * DEG, ringFrac: 0.72 },
+          { glyph: "β", angle: -90 * DEG, ringFrac: 0.46 },
+          { glyph: "γ", angle: -55 * DEG, ringFrac: 0.72 },
+          { glyph: "δ", angle: 90 * DEG, ringFrac: 0.68 },
+        ],
+        edges: [
+          [0, 1],
+          [1, 2],
+          [1, 3],
+        ],
+      },
+    ],
+    3: [
+      {
+        id: "trench-labyrinth",
+        name: "Trench Labyrinth",
+        subtitle: "5-Star Interlink",
+        initialOffset: 142 * DEG,
+        stars: [
+          { glyph: "α", angle: -90 * DEG, ringFrac: 0.76 },
+          { glyph: "β", angle: -18 * DEG, ringFrac: 0.56 },
+          { glyph: "γ", angle: 54 * DEG, ringFrac: 0.76 },
+          { glyph: "δ", angle: 126 * DEG, ringFrac: 0.56 },
+          { glyph: "ε", angle: -162 * DEG, ringFrac: 0.76 },
+        ],
+        edges: [
+          [0, 1],
+          [1, 2],
+          [2, 3],
+          [3, 4],
+          [4, 0],
+          [0, 2],
+          [1, 4],
+        ],
+      },
+      {
+        id: "siren-lattice",
+        name: "Siren Lattice",
+        subtitle: "6-Star Web",
+        initialOffset: -148 * DEG,
+        stars: [
+          { glyph: "α", angle: -120 * DEG, ringFrac: 0.74 },
+          { glyph: "β", angle: -60 * DEG, ringFrac: 0.74 },
+          { glyph: "γ", angle: 0 * DEG, ringFrac: 0.48 },
+          { glyph: "δ", angle: 60 * DEG, ringFrac: 0.74 },
+          { glyph: "ε", angle: 120 * DEG, ringFrac: 0.74 },
+          { glyph: "ζ", angle: 180 * DEG, ringFrac: 0.48 },
+        ],
+        edges: [
+          [0, 1],
+          [1, 2],
+          [2, 3],
+          [3, 4],
+          [4, 5],
+          [5, 0],
+          [0, 3],
+          [1, 4],
+        ],
+      },
+    ],
+    4: [
+      {
+        id: "rift-chevron",
+        name: "Rift Chevron",
+        subtitle: "5-Star Spear",
+        initialOffset: 96 * DEG,
+        stars: [
+          { glyph: "α", angle: -90 * DEG, ringFrac: 0.8 },
+          { glyph: "β", angle: -35 * DEG, ringFrac: 0.56 },
+          { glyph: "γ", angle: 35 * DEG, ringFrac: 0.78 },
+          { glyph: "δ", angle: 145 * DEG, ringFrac: 0.78 },
+          { glyph: "ε", angle: -145 * DEG, ringFrac: 0.56 },
+        ],
+        edges: [
+          [0, 1],
+          [1, 2],
+          [0, 4],
+          [4, 3],
+          [1, 4],
+        ],
+      },
+      {
+        id: "vortex-hex",
+        name: "Vortex Hex",
+        subtitle: "6-Star Spiral",
+        initialOffset: -116 * DEG,
+        stars: [
+          { glyph: "α", angle: -90 * DEG, ringFrac: 0.42 },
+          { glyph: "β", angle: -30 * DEG, ringFrac: 0.58 },
+          { glyph: "γ", angle: 30 * DEG, ringFrac: 0.76 },
+          { glyph: "δ", angle: 90 * DEG, ringFrac: 0.42 },
+          { glyph: "ε", angle: 150 * DEG, ringFrac: 0.58 },
+          { glyph: "ζ", angle: -150 * DEG, ringFrac: 0.76 },
+        ],
+        edges: [
+          [0, 1],
+          [1, 2],
+          [2, 3],
+          [3, 4],
+          [4, 5],
+          [5, 0],
+          [0, 3],
+        ],
+      },
+      {
+        id: "celestial-collapse",
+        name: "Celestial Collapse",
+        subtitle: "7-Star Crown",
+        initialOffset: 162 * DEG,
+        stars: [
+          { glyph: "α", angle: -90 * DEG, ringFrac: 0.82 },
+          { glyph: "β", angle: -38 * DEG, ringFrac: 0.62 },
+          { glyph: "γ", angle: 14 * DEG, ringFrac: 0.8 },
+          { glyph: "δ", angle: 66 * DEG, ringFrac: 0.48 },
+          { glyph: "ε", angle: 114 * DEG, ringFrac: 0.48 },
+          { glyph: "ζ", angle: 166 * DEG, ringFrac: 0.8 },
+          { glyph: "η", angle: -142 * DEG, ringFrac: 0.62 },
+        ],
+        edges: [
+          [0, 1],
+          [1, 2],
+          [2, 3],
+          [3, 4],
+          [4, 5],
+          [5, 6],
+          [6, 0],
+          [1, 6],
+          [0, 3],
+          [0, 4],
+        ],
+      },
+    ],
+    5: [
+      {
+        id: "hadal-keystone",
+        name: "Hadal Keystone",
+        subtitle: "6-Star Seal",
+        initialOffset: -128 * DEG,
+        stars: [
+          { glyph: "α", angle: -90 * DEG, ringFrac: 0.78 },
+          { glyph: "β", angle: -25 * DEG, ringFrac: 0.66 },
+          { glyph: "γ", angle: 35 * DEG, ringFrac: 0.46 },
+          { glyph: "δ", angle: 145 * DEG, ringFrac: 0.46 },
+          { glyph: "ε", angle: -155 * DEG, ringFrac: 0.66 },
+          { glyph: "ζ", angle: 90 * DEG, ringFrac: 0.8 },
+        ],
+        edges: [
+          [0, 1],
+          [1, 2],
+          [2, 5],
+          [5, 3],
+          [3, 4],
+          [4, 0],
+          [2, 3],
+        ],
+      },
+      {
+        id: "abyssal-leviathan",
+        name: "Abyssal Leviathan",
+        subtitle: "7-Star Spine",
+        initialOffset: 136 * DEG,
+        stars: [
+          { glyph: "α", angle: -140 * DEG, ringFrac: 0.78 },
+          { glyph: "β", angle: -100 * DEG, ringFrac: 0.56 },
+          { glyph: "γ", angle: -55 * DEG, ringFrac: 0.72 },
+          { glyph: "δ", angle: 0 * DEG, ringFrac: 0.46 },
+          { glyph: "ε", angle: 55 * DEG, ringFrac: 0.72 },
+          { glyph: "ζ", angle: 110 * DEG, ringFrac: 0.56 },
+          { glyph: "η", angle: 165 * DEG, ringFrac: 0.82 },
+        ],
+        edges: [
+          [0, 1],
+          [1, 2],
+          [2, 3],
+          [3, 4],
+          [4, 5],
+          [5, 6],
+          [1, 5],
+          [0, 6],
+        ],
+      },
+      {
+        id: "final-sky-nexus",
+        name: "Final Sky Nexus",
+        subtitle: "9-Star Master Pattern",
+        initialOffset: -165 * DEG,
+        stars: [
+          { glyph: "α", angle: -90 * DEG, ringFrac: 0.82 },
+          { glyph: "β", angle: -50 * DEG, ringFrac: 0.66 },
+          { glyph: "γ", angle: -10 * DEG, ringFrac: 0.48 },
+          { glyph: "δ", angle: 30 * DEG, ringFrac: 0.82 },
+          { glyph: "ε", angle: 70 * DEG, ringFrac: 0.66 },
+          { glyph: "ζ", angle: 110 * DEG, ringFrac: 0.48 },
+          { glyph: "η", angle: 150 * DEG, ringFrac: 0.82 },
+          { glyph: "θ", angle: -170 * DEG, ringFrac: 0.66 },
+          { glyph: "ι", angle: -130 * DEG, ringFrac: 0.48 },
+        ],
+        edges: [
+          [0, 1],
+          [1, 2],
+          [2, 3],
+          [3, 4],
+          [4, 5],
+          [5, 6],
+          [6, 7],
+          [7, 8],
+          [8, 0],
+          [0, 3],
+          [3, 6],
+          [6, 0],
+          [2, 5],
+          [5, 8],
+          [8, 2],
+        ],
+      },
+    ],
+  });
+
+  /**
+   * @param {number} levelId
+   */
+  function getConstellationsForLevel(levelId) {
+    const id = Number(levelId);
+    return LEVEL_CONSTELLATIONS[id] || LEVEL_CONSTELLATIONS[1];
+  }
+
+  Nautilus.LEVEL_CONSTELLATIONS = LEVEL_CONSTELLATIONS;
+  Nautilus.getConstellationsForLevel = getConstellationsForLevel;
+})(globalThis);

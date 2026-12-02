@@ -148,6 +148,18 @@
       });
     }
 
+    playConstellationComplete() {
+      const chord = [440, 554.37, 659.25, 880];
+      chord.forEach((hz, idx) => {
+        this._playTone(hz, hz * 1.015, 0.34, 0.12, "triangle", idx * 0.055);
+      });
+    }
+
+    playPortalOpen() {
+      this._playTone(220, 880, 0.55, 0.15, "sine", 0);
+      this._playTone(330, 1320, 0.55, 0.09, "triangle", 0.06);
+    }
+
     playHazardBuzz() {
       this._playTone(145, 110, 0.14, 0.09, "sawtooth");
     }

@@ -46,15 +46,15 @@
       onMetrics: ({
         bearingDeg,
         zoom,
-        calibratedCount,
-        totalNodes,
-        activeGlyph,
+        constellationsCompleted,
+        totalConstellations,
+        constellationName,
         alignmentPct,
         inAlignmentZone,
         pressure,
         hasPressureGauge,
+        portalActive,
         portalCharge,
-        hasPortalCore,
       }) => {
         if (coordsEl) {
           coordsEl.textContent = `Bearing: ${bearingDeg.toFixed(1)}°`;
@@ -63,19 +63,21 @@
           zoomEl.textContent = `Zoom: ${zoom.toFixed(2)}×`;
         }
         if (objectiveEl) {
-          if (hasPortalCore && calibratedCount === totalNodes) {
+          if (portalActive) {
             objectiveEl.textContent = `Portal: ${Math.round(portalCharge * 100)}%`;
           } else {
-            objectiveEl.textContent = `Nodes: ${calibratedCount}/${totalNodes}`;
+            objectiveEl.textContent = `Constellations: ${constellationsCompleted}/${totalConstellations}`;
           }
         }
         if (alignEl) {
-          if (activeGlyph) {
-            alignEl.textContent = `Align ${activeGlyph}: ${alignmentPct}%`;
+          if (portalActive) {
+            alignEl.textContent = "Portal Active";
+          } else if (constellationName) {
+            alignEl.textContent = `${constellationName}: ${alignmentPct}%`;
           } else {
-            alignEl.textContent = "Aligned: 100%";
+            alignEl.textContent = `Match: ${alignmentPct}%`;
           }
-          alignEl.classList.toggle("is-locked-zone", Boolean(inAlignmentZone || !activeGlyph));
+          alignEl.classList.toggle("is-locked-zone", Boolean(inAlignmentZone || portalActive));
         }
         if (pressureEl) {
           pressureEl.classList.toggle("is-hidden", !hasPressureGauge);

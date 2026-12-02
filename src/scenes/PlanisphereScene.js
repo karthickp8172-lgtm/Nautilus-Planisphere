@@ -4,17 +4,18 @@
   const Nautilus = (root.Nautilus = root.Nautilus || {});
   const TWO_PI = Math.PI * 2;
   const ZENITH_ANGLE = -Math.PI * 0.5;
-  const GLYPHS = ["α", "β", "γ", "δ", "ε", "ζ", "η", "θ", "ι"];
 
-  function normalizeAngle(rad) {
-    let x = (rad + Math.PI) % TWO_PI;
-    if (x < 0) x += TWO_PI;
-    return x - Math.PI;
-  }
+  const normalizeAngle =
+    Nautilus.normalizeAngle ||
+    function (rad) {
+      let x = (rad + Math.PI) % TWO_PI;
+      if (x < 0) x += TWO_PI;
+      return x - Math.PI;
+    };
 
   /**
-   * Playable celestial/nautilus planisphere scene with radial star-wheel rotation,
-   * constellation matching, alignment feedback (visual + audio), pressure & hazards.
+   * Playable celestial/nautilus planisphere scene integrating interactive radial star-wheel
+   * rotation, constellation recognition & target diagrams, pressure/hazards, and portal activation.
    */
   class PlanisphereScene {
     /**
@@ -22,7 +23,7 @@
      * @param {(metrics: object) => void} [options.onMetrics]
      * @param {import("../state/SettingsStore.js").SettingsStore} [options.settingsStore]
      * @param {import("../state/SettingsStore.js").SoundCue} [options.soundCue]
-     * @param {(info: { level: number, sectorName: string, elapsed: number }) => void} [options.onLevelComplete]
+     * @param {(info: { level: number, sectorName: string, elapsed: number, constellationsCompleted: number }) => void} [options.onLevelComplete]
      * @param {(info: { level: number, sectorName: string, reason: string }) => void} [options.onLevelFailed]
      */
     constructor({
@@ -43,13 +44,15 @@
       this.levelConfig = Nautilus.getLevelConfig(1);
       this.sectorName = this.levelConfig.sectorName;
 
+      this.recognizer = null;
+
       this.stars = [];
-      this.nodes = [];
       this.depthZones = [];
       this.hazards = [];
       this.ripples = [];
       this.burstParticles = [];
       this.callouts = [];
+      this.successBanner = null;
 
       this.bearing = 0;
       this.targetBearing = 0;
@@ -65,9 +68,8 @@
 
       this.pressure = 0;
       this.levelElapsed = 0;
+      this.portalActive = false;
       this.portalCharge = 0;
-      this.alignmentPct = 0;
-      this.inAlignmentZone = false;
       this.inHazardAlert = false;
       this.flashAlpha = 0;
       this._hazardBuzzCooldown = 0;
@@ -100,8 +102,15 @@
         (payload && payload.sectorName) || this.levelConfig.sectorName;
       this.autoDriftSpeed = this.levelConfig.autoDriftSpeed;
 
+      const patterns = Nautilus.getConstellationsForLevel(this.currentLevel);
+      this.recognizer = new Nautilus.ConstellationRecognizer({
+        patterns,
+        toleranceDeg: this.levelConfig.alignmentToleranceDeg,
+        lockDuration: this.levelConfig.lockDuration,
+      });
+
       this._generateStars(this._starCountForDensity());
-      this._buildLevelEntities();
+      this._buildLevelHazards();
 
       this.bearing = 0;
       this.targetBearing = 0;
@@ -112,15 +121,15 @@
       this.parallaxY = 0;
       this.pressure = 0;
       this.levelElapsed = 0;
+      this.portalActive = false;
       this.portalCharge = 0;
-      this.alignmentPct = 0;
-      this.inAlignmentZone = false;
       this.inHazardAlert = false;
       this.flashAlpha = 0;
       this._hazardBuzzCooldown = 0;
       this.ripples = [];
       this.burstParticles = [];
       this.callouts = [];
+      this.successBanner = null;
       this.outcome = null;
       this._metricsTimer = 0;
       this._emitMetrics();
@@ -133,34 +142,14 @@
       return 180;
     }
 
-    _buildLevelEntities() {
+    _buildLevelHazards() {
       const cfg = this.levelConfig;
-      const ringRadiiPool = [0.42, 0.56, 0.7, 0.82];
+      const ringRadiiPool = [0.44, 0.58, 0.72, 0.82];
       const activeRings = ringRadiiPool.slice(0, cfg.ringCount);
-
-      this.nodes = [];
-      for (let i = 0; i < cfg.nodeCount; i += 1) {
-        // Target sockets form a clean celestial constellation on the fixed sky frame
-        const targetAngle = ZENITH_ANGLE + (i / cfg.nodeCount) * TWO_PI + (cfg.id * 0.27);
-        // Wheel star nodes start offset by a non-trivial angle so every match requires rotation
-        const wheelOffset = 0.85 + ((i * 1.15) % (TWO_PI - 1.5));
-        const angle = targetAngle + wheelOffset;
-
-        this.nodes.push({
-          id: i + 1,
-          glyph: GLYPHS[i % GLYPHS.length],
-          angle,
-          targetAngle,
-          ringFrac: activeRings[i % activeRings.length],
-          charge: 0,
-          calibrated: false,
-          pulsePhase: i * 0.85,
-        });
-      }
 
       this.depthZones = [];
       for (let i = 0; i < cfg.depthGradients; i += 1) {
-        const angle = ZENITH_ANGLE + 1.2 + (i * TWO_PI) / Math.max(1, cfg.depthGradients);
+        const angle = ZENITH_ANGLE + 1.15 + (i * TWO_PI) / Math.max(1, cfg.depthGradients);
         this.depthZones.push({
           angle,
           halfArc: 0.24,
@@ -226,7 +215,10 @@
         this.targetZoom -= input.pointer.wheelDelta * 0.0012;
       }
 
-      // True radial angular drag around planisphere center
+      const inZone = this.recognizer ? this.recognizer.inAlignmentZone : false;
+      const isCelebrating = this.recognizer ? this.recognizer.isCelebrating : false;
+
+      // Radial pointer drag around planisphere center
       let pointerDragging = false;
       if (input.pointer.isDown && (input.pointer.dx !== 0 || input.pointer.dy !== 0)) {
         pointerDragging = true;
@@ -246,14 +238,13 @@
         this.targetBearing += dAngle;
         const instantVel = dAngle / Math.max(dt, 0.008);
         this.angularVelocity = Math.max(-7.5, Math.min(7.5, instantVel));
-      } else if (!keyRotating) {
-        // Inertial spin decay + gentle celestial drift when settled outside alignment
+      } else if (!keyRotating && !isCelebrating) {
         if (Math.abs(this.angularVelocity) > 0.01) {
           this.targetBearing += this.angularVelocity * dt;
           this.angularVelocity *= Math.exp(-4.2 * dt);
         } else {
           this.angularVelocity = 0;
-          if (!this.inAlignmentZone) {
+          if (!inZone && !this.portalActive) {
             this.targetBearing += this.autoDriftSpeed * dt;
           }
         }
@@ -269,7 +260,7 @@
 
       this.targetZoom = Math.max(0.6, Math.min(2.2, this.targetZoom));
 
-      this._updateConstellationMatching(dt, input, pointerDragging, keyRotating);
+      this._updateRecognitionAndPortal(dt, input, pointerDragging, keyRotating);
 
       const smooth = Math.min(1, dt * 13);
       this.bearing += (this.targetBearing - this.bearing) * smooth;
@@ -295,96 +286,76 @@
     }
 
     /**
-     * Evaluates constellation star-to-socket alignment, magnetic assist, lock-in FX, and pressure.
      * @param {number} dt
      * @param {object} input
      * @param {boolean} pointerDragging
      * @param {boolean} keyRotating
      */
-    _updateConstellationMatching(dt, input, pointerDragging, keyRotating) {
+    _updateRecognitionAndPortal(dt, input, pointerDragging, keyRotating) {
       const cfg = this.levelConfig;
-      const toleranceRad = (cfg.alignmentToleranceDeg * Math.PI) / 180;
+      const pattern = this.recognizer ? this.recognizer.currentPattern : null;
+      const anchorAngle =
+        pattern && pattern.stars.length > 0 ? pattern.stars[0].angle : ZENITH_ANGLE;
 
-      for (const node of this.nodes) {
-        node.pulsePhase += dt * 3.0;
-      }
-
-      const activeNode = this.nodes.find((n) => !n.calibrated) || null;
-      const calibratedCount = this.nodes.filter((n) => n.calibrated).length;
-
-      // Determine active target angle (active node socket, or Zenith for final portal)
-      const activeSocketAngle = activeNode ? activeNode.targetAngle : ZENITH_ANGLE;
-
-      // Check hazard overlap on the active target socket
+      // Check hazard overlap at primary anchor star socket
       let hazardActive = false;
       for (const zone of this.depthZones) {
         const worldZoneAngle = zone.angle + this.bearing;
-        if (Math.abs(normalizeAngle(worldZoneAngle - activeSocketAngle)) <= zone.halfArc) {
+        if (Math.abs(normalizeAngle(worldZoneAngle - anchorAngle)) <= zone.halfArc) {
           hazardActive = true;
           break;
         }
       }
-      for (const hazard of this.hazards) {
-        if (Math.abs(normalizeAngle(hazard.worldAngle - activeSocketAngle)) <= hazard.halfArc) {
-          hazardActive = true;
-          break;
+      if (!hazardActive) {
+        for (const hazard of this.hazards) {
+          if (Math.abs(normalizeAngle(hazard.worldAngle - anchorAngle)) <= hazard.halfArc) {
+            hazardActive = true;
+            break;
+          }
         }
       }
       this.inHazardAlert = hazardActive;
-      if (hazardActive && this._hazardBuzzCooldown <= 0 && cfg.hasPressureGauge) {
+
+      if (hazardActive && this._hazardBuzzCooldown <= 0 && cfg.hasPressureGauge && !this.portalActive) {
         this._hazardBuzzCooldown = 1.25;
         if (this.soundCue) {
           this.soundCue.playHazardBuzz();
         }
       }
 
-      // Evaluate constellation match for the active star node
-      if (activeNode) {
-        const worldStarAngle = activeNode.angle + this.bearing;
-        const delta = normalizeAngle(activeNode.targetAngle - worldStarAngle);
-        const absDelta = Math.abs(delta);
+      if (this.recognizer && !this.recognizer.allCompleted) {
+        const quickPulse = input.wasKeyPressed("KeyE") || input.wasKeyPressed("Enter");
+        const result = this.recognizer.update(this.bearing, dt, {
+          hazardActive,
+          quickPulse,
+        });
 
-        this.alignmentPct = Math.round(
-          Math.max(0, Math.min(100, (1 - Math.max(0, absDelta - toleranceRad * 0.5) / Math.PI) * 100))
-        );
-
-        const wasInZone = this.inAlignmentZone;
-        this.inAlignmentZone = absDelta <= toleranceRad;
-
-        if (this.inAlignmentZone) {
-          if (!wasInZone && this.soundCue) {
-            this.soundCue.playAlignEnter();
-          }
-
-          // Gentle magnetic centering assist when user is not fast-dragging
-          if (!pointerDragging && !keyRotating && Math.abs(this.angularVelocity) < 0.6) {
-            this.targetBearing += delta * Math.min(1, dt * 6);
-          }
-
-          // Optional quick-lock pulse via E or Enter
-          if (input.wasKeyPressed("KeyE") || input.wasKeyPressed("Enter")) {
-            activeNode.charge = Math.min(1, activeNode.charge + 0.55);
-          }
-
-          const speedFactor = hazardActive ? 0.45 : 1.0;
-          activeNode.charge = Math.min(
-            1,
-            activeNode.charge + (dt / cfg.lockDuration) * speedFactor
-          );
-
-          if (activeNode.charge >= 1) {
-            this._lockNode(activeNode, calibratedCount);
-          }
-        } else {
-          activeNode.charge = Math.max(0, activeNode.charge - dt * 0.8);
+        if (result.enteredZone && this.soundCue) {
+          this.soundCue.playAlignEnter();
         }
-      } else {
-        this.inAlignmentZone = false;
-        this.alignmentPct = 100;
+
+        // Gentle magnetic snap-assist inside alignment zone
+        if (
+          result.inAlignmentZone &&
+          !this.recognizer.isCelebrating &&
+          !pointerDragging &&
+          !keyRotating &&
+          Math.abs(this.angularVelocity) < 0.7
+        ) {
+          this.targetBearing += result.deltaRad * Math.min(1, dt * 6.5);
+        }
+
+        if (result.patternCompleted && result.completedPattern) {
+          this._onConstellationRecognized(result.completedPattern);
+        }
+
+        if (result.allCompleted && !this.portalActive) {
+          this._activatePortal();
+        }
       }
 
-      // Pressure accumulation on Levels 2–5
-      if (cfg.hasPressureGauge) {
+      // Pressure accumulation on Levels 2–5 (paused once portal begins opening)
+      if (cfg.hasPressureGauge && !this.portalActive) {
         let rate = cfg.pressureRate;
         if (hazardActive) {
           rate += 5.0;
@@ -400,62 +371,94 @@
             this.onLevelFailed({
               level: this.currentLevel,
               sectorName: this.sectorName,
-              reason: "Abyssal hull pressure reached 100% before constellation calibration finished.",
+              reason: "Abyssal hull pressure reached 100% before constellation recognition finished.",
             });
           }
           return;
         }
       }
 
-      // Completion check (plus Final Sky Portal activation on Level 5)
-      const allCalibrated = this.nodes.every((n) => n.calibrated);
-      if (allCalibrated) {
-        if (cfg.hasPortalCore) {
-          const portalRate = hazardActive ? 0.35 : 0.78;
-          this.portalCharge = Math.min(1, this.portalCharge + portalRate * dt);
-          if (this.portalCharge >= 1) {
-            this._triggerLevelComplete();
-          }
-        } else {
+      // Portal activation surge leading to level completion
+      if (this.portalActive) {
+        const portalDuration = cfg.hasPortalCore ? 1.45 : 0.85;
+        this.portalCharge = Math.min(1, this.portalCharge + dt / portalDuration);
+        if (this.portalCharge >= 1) {
           this._triggerLevelComplete();
         }
       }
     }
 
     /**
-     * Locks a matched star node into its target constellation socket with visual + audio feedback.
-     * @param {object} node
-     * @param {number} priorCount
+     * Triggers celebratory particles, ripples, audio, and success banner for a matched constellation.
+     * @param {object} pattern
      */
-    _lockNode(node, priorCount) {
-      node.calibrated = true;
-      node.charge = 1;
-
+    _onConstellationRecognized(pattern) {
       if (this.levelConfig.hasPressureGauge) {
-        this.pressure = Math.max(0, this.pressure - 22);
+        this.pressure = Math.max(0, this.pressure - 28);
       }
 
-      this.flashAlpha = 0.24;
-      this._spawnAlignmentEffects(node.targetAngle, node.ringFrac, `${node.glyph} MATCHED`);
+      this.flashAlpha = 0.28;
+      this.targetBearing = -pattern.initialOffset;
+      this.angularVelocity = 0;
+
+      for (const star of pattern.stars) {
+        this._spawnStarBurst(star.angle, star.ringFrac, "#4ef2e4", 12);
+      }
+
+      this.callouts.push({
+        angle: ZENITH_ANGLE,
+        ringFrac: 0.35,
+        text: `${pattern.name.toUpperCase()} MATCHED`,
+        life: 0,
+        maxLife: 1.35,
+      });
+
+      this.successBanner = {
+        title: `${pattern.name.toUpperCase()} RECOGNIZED`,
+        subtitle: `Constellation ${this.recognizer.completedCount} of ${this.recognizer.totalCount} Complete`,
+        life: 0,
+        maxLife: 1.8,
+      };
 
       if (this.soundCue) {
-        this.soundCue.playNodeLocked(priorCount);
+        this.soundCue.playConstellationComplete();
       }
       this._emitMetrics();
     }
 
-    _spawnAlignmentEffects(angle, ringFrac, label) {
+    _activatePortal() {
+      this.portalActive = true;
+      this.portalCharge = 0;
+      this.flashAlpha = 0.32;
+
+      this._spawnStarBurst(ZENITH_ANGLE, 0, "#4ef2e4", 22);
+      this.successBanner = {
+        title: this.levelConfig.hasPortalCore
+          ? "FINAL SKY PORTAL OPENING"
+          : "SECTOR PORTAL ACTIVATED",
+        subtitle: "All Constellations Recognized",
+        life: 0,
+        maxLife: 1.8,
+      };
+
+      if (this.soundCue) {
+        this.soundCue.playPortalOpen();
+      }
+      this._emitMetrics();
+    }
+
+    _spawnStarBurst(angle, ringFrac, color, count = 14) {
       this.ripples.push({
         angle,
         ringFrac,
         progress: 0,
-        duration: 0.75,
-        color: this.levelConfig.accent,
+        duration: 0.85,
+        color,
       });
 
-      for (let i = 0; i < 16; i += 1) {
-        const burstAngle = (i / 16) * TWO_PI + Math.random() * 0.25;
-        const speed = 35 + Math.random() * 75;
+      for (let i = 0; i < count; i += 1) {
+        const burstAngle = (i / count) * TWO_PI + Math.random() * 0.25;
+        const speed = 35 + Math.random() * 85;
         this.burstParticles.push({
           angle,
           ringFrac,
@@ -464,19 +467,11 @@
           vx: Math.cos(burstAngle) * speed,
           vy: Math.sin(burstAngle) * speed,
           life: 0,
-          maxLife: 0.45 + Math.random() * 0.35,
-          radius: 1.5 + Math.random() * 2.2,
-          tint: i % 3 === 0 ? "#f4c96b" : this.levelConfig.accent,
+          maxLife: 0.5 + Math.random() * 0.4,
+          radius: 1.5 + Math.random() * 2.4,
+          tint: i % 3 === 0 ? "#46b8ff" : "#4ef2e4",
         });
       }
-
-      this.callouts.push({
-        angle,
-        ringFrac,
-        text: label,
-        life: 0,
-        maxLife: 1.15,
-      });
     }
 
     _updateEffects(dt) {
@@ -509,12 +504,17 @@
           this.callouts.splice(i, 1);
         }
       }
+
+      if (this.successBanner) {
+        this.successBanner.life += dt;
+        if (this.successBanner.life >= this.successBanner.maxLife) {
+          this.successBanner = null;
+        }
+      }
     }
 
     _triggerLevelComplete() {
       this.outcome = "won";
-      this.flashAlpha = 0.35;
-      this._spawnAlignmentEffects(ZENITH_ANGLE, 0, "CONSTELLATION ALIGNED");
       this._emitMetrics();
       if (this.soundCue) {
         this.soundCue.playLevelWon();
@@ -524,6 +524,7 @@
           level: this.currentLevel,
           sectorName: this.sectorName,
           elapsed: this.levelElapsed,
+          constellationsCompleted: this.recognizer ? this.recognizer.completedCount : 1,
         });
       }
     }
@@ -539,14 +540,19 @@
       this._drawBackdropGlow(ctx, viewport);
       this._drawStarfield(ctx, viewport);
       this._drawPlanisphere(ctx, viewport, state.elapsedTime);
+      this._drawTargetDiagramCard(ctx, viewport, state.elapsedTime);
 
       if (this.flashAlpha > 0) {
-        ctx.fillStyle = `rgba(93, 226, 212, ${this.flashAlpha * 0.35})`;
+        ctx.fillStyle = `rgba(78, 242, 228, ${this.flashAlpha * 0.35})`;
         ctx.fillRect(0, 0, viewport.width, viewport.height);
       }
 
       if (this.levelConfig.hasPressureGauge) {
         this._drawPressureGauge(ctx, viewport);
+      }
+
+      if (this.successBanner) {
+        this._drawSuccessBanner(ctx, viewport);
       }
 
       if (engine.isPaused && this.outcome === null) {
@@ -567,7 +573,7 @@
           radius: 0.6 + Math.random() * 1.6,
           phase: Math.random() * TWO_PI,
           twinkleSpeed: 1.2 + Math.random() * 2.5,
-          tint: Math.random() > 0.8 ? "#5de2d4" : Math.random() > 0.65 ? "#f5d79b" : "#dce8f8",
+          tint: Math.random() > 0.78 ? "#4ef2e4" : Math.random() > 0.55 ? "#46b8ff" : "#dce8f8",
         });
       }
     }
@@ -586,9 +592,9 @@
         viewport.centerY,
         maxRadius
       );
-      grad.addColorStop(0, "#10243d");
-      grad.addColorStop(0.55, "#081324");
-      grad.addColorStop(1, "#050b14");
+      grad.addColorStop(0, "#0d2542");
+      grad.addColorStop(0.55, "#071427");
+      grad.addColorStop(1, "#040a13");
 
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, viewport.width, viewport.height);
@@ -620,8 +626,8 @@
      */
     _drawPlanisphere(ctx, viewport, elapsed) {
       const baseRadius = Math.min(viewport.width, viewport.height) * 0.34 * this.zoom;
-      const accent = this.levelConfig.accent;
-      const activeNode = this.nodes.find((n) => !n.calibrated) || null;
+      const pattern = this.recognizer ? this.recognizer.currentPattern : null;
+      const maskStars = this.recognizer ? this.recognizer.getMaskStars() : [];
 
       ctx.save();
       ctx.translate(viewport.centerX, viewport.centerY);
@@ -633,26 +639,28 @@
       ctx.arc(0, 0, baseRadius, 0, TWO_PI);
       ctx.stroke();
 
-      ctx.strokeStyle = "rgba(212, 175, 106, 0.28)";
+      ctx.strokeStyle = "rgba(70, 184, 255, 0.28)";
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.arc(0, 0, baseRadius * 0.88, 0, TWO_PI);
       ctx.stroke();
 
       // Concentric orbital rings per level configuration
-      const ringRadiiPool = [0.42, 0.56, 0.7, 0.82];
+      const ringRadiiPool = [0.44, 0.58, 0.72, 0.82];
       for (let i = 0; i < this.levelConfig.ringCount; i += 1) {
-        ctx.strokeStyle = "rgba(93, 226, 212, 0.16)";
+        ctx.strokeStyle = "rgba(78, 242, 228, 0.16)";
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.arc(0, 0, baseRadius * ringRadiiPool[i], 0, TWO_PI);
         ctx.stroke();
       }
 
-      // Fixed Celestial Target Constellation Blueprint & Sockets
-      this._drawTargetConstellation(ctx, baseRadius, activeNode, accent);
+      // Fixed Celestial Target Constellation Sockets & Glowing Connection Lines
+      if (pattern && !this.portalActive) {
+        this._drawTargetConstellation(ctx, baseRadius, pattern, elapsed);
+      }
 
-      // Rotating Star-Wheel Layer
+      // Rotating Star-Wheel Mask Layer
       ctx.save();
       ctx.rotate(this.bearing);
 
@@ -666,6 +674,12 @@
         ctx.closePath();
         ctx.fill();
       }
+
+      // Star-wheel mask translucent sector ring
+      ctx.fillStyle = "rgba(10, 32, 58, 0.22)";
+      ctx.beginPath();
+      ctx.arc(0, 0, baseRadius * 0.86, 0, TWO_PI);
+      ctx.fill();
 
       for (let deg = 0; deg < 360; deg += 5) {
         const rad = (deg * Math.PI) / 180;
@@ -684,7 +698,7 @@
         ctx.stroke();
       }
 
-      ctx.strokeStyle = "rgba(93, 226, 212, 0.2)";
+      ctx.strokeStyle = "rgba(78, 242, 228, 0.18)";
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(-baseRadius * 0.86, 0);
@@ -695,48 +709,9 @@
 
       this._drawNautilusSpiral(ctx, baseRadius * 0.82);
 
-      // Wheel constellation star filaments
-      if (this.levelConfig.interconnected && this.nodes.length > 1) {
-        ctx.strokeStyle = "rgba(139, 123, 255, 0.25)";
-        ctx.lineWidth = 1.1;
-        ctx.beginPath();
-        for (let i = 0; i < this.nodes.length; i += 1) {
-          const n = this.nodes[i];
-          const nx = Math.cos(n.angle) * baseRadius * n.ringFrac;
-          const ny = Math.sin(n.angle) * baseRadius * n.ringFrac;
-          if (i === 0) ctx.moveTo(nx, ny);
-          else ctx.lineTo(nx, ny);
-        }
-        ctx.closePath();
-        ctx.stroke();
-      }
-
-      // Draw rotating Star-Wheel Nodes (uncalibrated stars move with wheel)
-      for (const node of this.nodes) {
-        if (node.calibrated) continue;
-        const isActive = activeNode && activeNode.id === node.id;
-        const r = baseRadius * node.ringFrac;
-        const x = Math.cos(node.angle) * r;
-        const y = Math.sin(node.angle) * r;
-        const pulse = 0.5 + 0.5 * Math.sin(node.pulsePhase);
-
-        if (this._bioluminescence) {
-          ctx.fillStyle = isActive ? this.levelConfig.accentSoft : "rgba(142, 169, 199, 0.14)";
-          ctx.beginPath();
-          ctx.arc(x, y, isActive ? 14 + pulse * 3 : 9, 0, TWO_PI);
-          ctx.fill();
-        }
-
-        ctx.fillStyle = isActive ? accent : "rgba(210, 228, 248, 0.72)";
-        ctx.beginPath();
-        ctx.arc(x, y, isActive ? 5.8 : 4.2, 0, TWO_PI);
-        ctx.fill();
-
-        ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillStyle = "#030913";
-        ctx.fillText(node.glyph, x, y + 0.5);
+      // Draw rotating Star-Wheel Mask stars & mask silhouette lines
+      if (pattern && !this.portalActive && !this.recognizer.isCelebrating) {
+        this._drawWheelMaskPattern(ctx, baseRadius, pattern, maskStars, elapsed);
       }
 
       // Orbiting reference astrolabe node (Phase 01 continuity)
@@ -746,15 +721,15 @@
       const nodeY = Math.sin(orbitAngle) * orbitR;
 
       if (this._bioluminescence) {
-        ctx.fillStyle = "rgba(93, 226, 212, 0.18)";
+        ctx.fillStyle = "rgba(78, 242, 228, 0.16)";
         ctx.beginPath();
         ctx.arc(nodeX, nodeY, 9, 0, TWO_PI);
         ctx.fill();
       }
 
-      ctx.fillStyle = "#5de2d4";
+      ctx.fillStyle = "#4ef2e4";
       ctx.beginPath();
-      ctx.arc(nodeX, nodeY, 3.6, 0, TWO_PI);
+      ctx.arc(nodeX, nodeY, 3.4, 0, TWO_PI);
       ctx.fill();
 
       ctx.restore();
@@ -769,23 +744,8 @@
         ctx.stroke();
       }
 
-      // Level 5 Final Sky Portal core
-      if (this.levelConfig.hasPortalCore) {
-        const allNodesDone = this.nodes.every((n) => n.calibrated);
-        const portalR = baseRadius * 0.2;
-        ctx.strokeStyle = allNodesDone ? "#f4c96b" : "rgba(244, 201, 107, 0.3)";
-        ctx.lineWidth = allNodesDone ? 3 : 1.5;
-        ctx.beginPath();
-        ctx.arc(0, 0, portalR, 0, TWO_PI);
-        ctx.stroke();
-
-        if (this.portalCharge > 0) {
-          ctx.fillStyle = `rgba(93, 226, 212, ${0.22 + this.portalCharge * 0.5})`;
-          ctx.beginPath();
-          ctx.arc(0, 0, portalR * (0.35 + this.portalCharge * 0.65), 0, TWO_PI);
-          ctx.fill();
-        }
-      }
+      // Portal Core Vortex (ignites upon completing constellations)
+      this._drawPortalVortex(ctx, baseRadius, elapsed);
 
       // Alignment FX: Ripples, Starlight Bursts & Callouts
       this._drawAlignmentEffects(ctx, baseRadius);
@@ -799,142 +759,378 @@
       ctx.closePath();
       ctx.fill();
 
-      // Center hub
-      ctx.fillStyle = "#d4af6a";
-      ctx.beginPath();
-      ctx.arc(0, 0, 4, 0, TWO_PI);
-      ctx.fill();
-
       ctx.restore();
     }
 
     /**
-     * Draws fixed celestial constellation sockets, progressive matching lines,
-     * active target beacon, and alignment arc guide.
+     * Draws fixed target sockets, blueprint lines, and animated glowing connection lines
+     * when the star-wheel mask aligns or celebrates completion.
      */
-    _drawTargetConstellation(ctx, baseRadius, activeNode, accent) {
-      // Blueprint dashed constellation chord connecting target sockets
-      if (this.nodes.length > 1) {
-        ctx.save();
-        ctx.setLineDash([4, 5]);
-        ctx.strokeStyle = "rgba(142, 169, 199, 0.24)";
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        for (let i = 0; i < this.nodes.length; i += 1) {
-          const n = this.nodes[i];
-          const r = baseRadius * n.ringFrac;
-          const x = Math.cos(n.targetAngle) * r;
-          const y = Math.sin(n.targetAngle) * r;
-          if (i === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        }
-        if (this.nodes.length > 2) ctx.closePath();
-        ctx.stroke();
-        ctx.restore();
-      }
+    _drawTargetConstellation(ctx, baseRadius, pattern, elapsed) {
+      const rec = this.recognizer;
+      const charge = rec.isCelebrating ? 1 : rec.lockCharge;
+      const inZone = rec.inAlignmentZone || rec.isCelebrating;
 
-      // Illuminated constellation lines between calibrated sockets
-      const calibratedNodes = this.nodes.filter((n) => n.calibrated);
-      if (calibratedNodes.length > 1) {
-        ctx.save();
-        ctx.strokeStyle = "rgba(109, 245, 178, 0.85)";
-        ctx.lineWidth = 2.2;
+      // Dashed target blueprint edges
+      ctx.save();
+      ctx.setLineDash([4, 6]);
+      ctx.strokeStyle = inZone
+        ? "rgba(78, 242, 228, 0.45)"
+        : "rgba(70, 184, 255, 0.34)";
+      ctx.lineWidth = 1.4;
+      for (const [a, b] of pattern.edges) {
+        const sa = pattern.stars[a];
+        const sb = pattern.stars[b];
+        if (!sa || !sb) continue;
         ctx.beginPath();
-        for (let i = 0; i < calibratedNodes.length; i += 1) {
-          const n = calibratedNodes[i];
-          const r = baseRadius * n.ringFrac;
-          const x = Math.cos(n.targetAngle) * r;
-          const y = Math.sin(n.targetAngle) * r;
-          if (i === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        }
-        if (calibratedNodes.length === this.nodes.length && this.nodes.length > 2) {
-          ctx.closePath();
-        }
+        ctx.moveTo(Math.cos(sa.angle) * baseRadius * sa.ringFrac, Math.sin(sa.angle) * baseRadius * sa.ringFrac);
+        ctx.lineTo(Math.cos(sb.angle) * baseRadius * sb.ringFrac, Math.sin(sb.angle) * baseRadius * sb.ringFrac);
         ctx.stroke();
-        ctx.restore();
       }
+      ctx.restore();
 
-      // Angular alignment guide arc from active star node to its target socket
-      if (activeNode) {
-        const r = baseRadius * activeNode.ringFrac;
-        const worldStarAngle = activeNode.angle + this.bearing;
-        const delta = normalizeAngle(activeNode.targetAngle - worldStarAngle);
+      // Animated glowing cyan/blue connection lines during recognition lock or completion animation
+      if (charge > 0) {
+        const pulse = 0.7 + 0.3 * Math.sin(elapsed * 8);
+        const celebBoost = rec.isCelebrating ? 1 + Math.sin(rec.celebrationProgress * Math.PI) * 0.6 : 1;
 
         ctx.save();
-        ctx.strokeStyle = this.inAlignmentZone
-          ? "rgba(109, 245, 178, 0.72)"
-          : "rgba(244, 201, 107, 0.34)";
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(0, 0, r, worldStarAngle, worldStarAngle + delta, delta < 0);
-        ctx.stroke();
+        if (this._bioluminescence) {
+          ctx.shadowColor = "#4ef2e4";
+          ctx.shadowBlur = 14 * charge * celebBoost;
+        }
+        ctx.strokeStyle = `rgba(78, 242, 228, ${(0.35 + 0.65 * charge) * pulse})`;
+        ctx.lineWidth = (2.2 + charge * 1.8) * celebBoost;
 
-        // Sightline to active target socket
-        ctx.strokeStyle = this.inHazardAlert
-          ? "rgba(255, 107, 107, 0.45)"
-          : "rgba(93, 226, 212, 0.26)";
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.lineTo(Math.cos(activeNode.targetAngle) * baseRadius, Math.sin(activeNode.targetAngle) * baseRadius);
-        ctx.stroke();
-        ctx.restore();
-      }
+        for (let idx = 0; idx < pattern.edges.length; idx += 1) {
+          const [a, b] = pattern.edges[idx];
+          const sa = pattern.stars[a];
+          const sb = pattern.stars[b];
+          if (!sa || !sb) continue;
+          const x1 = Math.cos(sa.angle) * baseRadius * sa.ringFrac;
+          const y1 = Math.sin(sa.angle) * baseRadius * sa.ringFrac;
+          const x2 = Math.cos(sb.angle) * baseRadius * sb.ringFrac;
+          const y2 = Math.sin(sb.angle) * baseRadius * sb.ringFrac;
 
-      // Draw each target constellation socket
-      for (const node of this.nodes) {
-        const r = baseRadius * node.ringFrac;
-        const x = Math.cos(node.targetAngle) * r;
-        const y = Math.sin(node.targetAngle) * r;
-        const isActive = activeNode && activeNode.id === node.id;
-
-        if (node.calibrated) {
-          if (this._bioluminescence) {
-            ctx.fillStyle = "rgba(109, 245, 178, 0.28)";
-            ctx.beginPath();
-            ctx.arc(x, y, 15, 0, TWO_PI);
-            ctx.fill();
-          }
-          ctx.fillStyle = "#6df5b2";
           ctx.beginPath();
-          ctx.arc(x, y, 6.5, 0, TWO_PI);
-          ctx.fill();
-
-          ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          ctx.fillStyle = "#030913";
-          ctx.fillText(node.glyph, x, y + 0.5);
-        } else {
-          const pulse = 0.5 + 0.5 * Math.sin(node.pulsePhase);
-          ctx.strokeStyle = isActive
-            ? this.inHazardAlert
-              ? "#ff6b6b"
-              : this.inAlignmentZone
-                ? "#6df5b2"
-                : accent
-            : "rgba(142, 169, 199, 0.32)";
-          ctx.lineWidth = isActive ? 2.2 : 1.2;
-          ctx.beginPath();
-          ctx.arc(x, y, isActive ? 11 + pulse * 2.5 : 8, 0, TWO_PI);
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
           ctx.stroke();
 
-          if (isActive && node.charge > 0) {
-            ctx.strokeStyle = "#ffffff";
-            ctx.lineWidth = 2.8;
-            ctx.beginPath();
-            ctx.arc(x, y, 14, -Math.PI * 0.5, -Math.PI * 0.5 + node.charge * TWO_PI);
-            ctx.stroke();
-          }
-
-          ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          ctx.fillStyle = isActive ? "#eaf4ff" : "rgba(142, 169, 199, 0.55)";
-          ctx.fillText(node.glyph, x, y + 0.5);
+          // Traveling bioluminescent pulse dot along each matched edge
+          const t = (elapsed * 1.4 + idx * 0.22) % 1;
+          ctx.fillStyle = "#e6fbff";
+          ctx.beginPath();
+          ctx.arc(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, 2.2, 0, TWO_PI);
+          ctx.fill();
         }
+        ctx.restore();
       }
+
+      // Angular alignment guide arc for anchor star (index 0)
+      if (!rec.isCelebrating && pattern.stars.length > 0) {
+        const anchor = pattern.stars[0];
+        const r = baseRadius * anchor.ringFrac;
+        const currentAnchorAngle = anchor.angle + pattern.initialOffset + this.bearing;
+        const delta = normalizeAngle(anchor.angle - currentAnchorAngle);
+
+        ctx.save();
+        ctx.strokeStyle = inZone
+          ? "rgba(78, 242, 228, 0.72)"
+          : "rgba(70, 184, 255, 0.32)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, currentAnchorAngle, currentAnchorAngle + delta, delta < 0);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Target sockets
+      for (let i = 0; i < pattern.stars.length; i += 1) {
+        const star = pattern.stars[i];
+        const r = baseRadius * star.ringFrac;
+        const x = Math.cos(star.angle) * r;
+        const y = Math.sin(star.angle) * r;
+        const socketPulse = 0.5 + 0.5 * Math.sin(elapsed * 3.5 + i);
+
+        if (this._bioluminescence) {
+          ctx.fillStyle = rec.isCelebrating
+            ? "rgba(78, 242, 228, 0.38)"
+            : inZone
+              ? "rgba(78, 242, 228, 0.25)"
+              : "rgba(70, 184, 255, 0.14)";
+          ctx.beginPath();
+          ctx.arc(x, y, rec.isCelebrating ? 16 : 12 + socketPulse * 2, 0, TWO_PI);
+          ctx.fill();
+        }
+
+        ctx.strokeStyle = rec.isCelebrating
+          ? "#4ef2e4"
+          : this.inHazardAlert && i === 0
+            ? "#ff6b6b"
+            : inZone
+              ? "#4ef2e4"
+              : "#46b8ff";
+        ctx.lineWidth = inZone || rec.isCelebrating ? 2.4 : 1.5;
+        ctx.beginPath();
+        ctx.arc(x, y, rec.isCelebrating ? 8.5 : 10, 0, TWO_PI);
+        ctx.stroke();
+
+        if (charge > 0) {
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.arc(x, y, 14, -Math.PI * 0.5, -Math.PI * 0.5 + charge * TWO_PI);
+          ctx.stroke();
+        }
+
+        if (rec.isCelebrating) {
+          ctx.fillStyle = "#4ef2e4";
+          ctx.beginPath();
+          ctx.arc(x, y, 5.5, 0, TWO_PI);
+          ctx.fill();
+        }
+
+        ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = rec.isCelebrating ? "#030913" : "#d8f2ff";
+        ctx.fillText(star.glyph, x, y + 0.5);
+      }
+    }
+
+    /**
+     * Draws the rotating star-wheel mask's star apertures and mask filaments.
+     */
+    _drawWheelMaskPattern(ctx, baseRadius, pattern, maskStars, elapsed) {
+      // Faint mask chord lines connecting wheel stars
+      ctx.save();
+      ctx.strokeStyle = "rgba(78, 242, 228, 0.26)";
+      ctx.lineWidth = 1.2;
+      for (const [a, b] of pattern.edges) {
+        const sa = maskStars[a];
+        const sb = maskStars[b];
+        if (!sa || !sb) continue;
+        ctx.beginPath();
+        ctx.moveTo(
+          Math.cos(sa.wheelAngle) * baseRadius * sa.ringFrac,
+          Math.sin(sa.wheelAngle) * baseRadius * sa.ringFrac
+        );
+        ctx.lineTo(
+          Math.cos(sb.wheelAngle) * baseRadius * sb.ringFrac,
+          Math.sin(sb.wheelAngle) * baseRadius * sb.ringFrac
+        );
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      for (const star of maskStars) {
+        const r = baseRadius * star.ringFrac;
+        const x = Math.cos(star.wheelAngle) * r;
+        const y = Math.sin(star.wheelAngle) * r;
+        const pulse = 0.5 + 0.5 * Math.sin(elapsed * 4 + star.index);
+
+        if (this._bioluminescence) {
+          ctx.fillStyle = "rgba(78, 242, 228, 0.28)";
+          ctx.beginPath();
+          ctx.arc(x, y, 11 + pulse * 3, 0, TWO_PI);
+          ctx.fill();
+        }
+
+        ctx.fillStyle = star.index === 0 ? "#f4c96b" : "#4ef2e4";
+        ctx.beginPath();
+        ctx.arc(x, y, star.index === 0 ? 6 : 5, 0, TWO_PI);
+        ctx.fill();
+
+        ctx.font = '700 9.5px "Segoe UI", system-ui, sans-serif';
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = "#030913";
+        ctx.fillText(star.glyph, x, y + 0.5);
+      }
+    }
+
+    _drawPortalVortex(ctx, baseRadius, elapsed) {
+      const portalR = baseRadius * 0.2;
+      if (!this.portalActive && !this.levelConfig.hasPortalCore) {
+        ctx.fillStyle = "#d4af6a";
+        ctx.beginPath();
+        ctx.arc(0, 0, 4, 0, TWO_PI);
+        ctx.fill();
+        return;
+      }
+
+      const charge = this.portalActive ? this.portalCharge : 0;
+      const activeScale = this.portalActive ? 1 + charge * 0.45 : 1;
+
+      ctx.save();
+      ctx.strokeStyle = this.portalActive
+        ? "#4ef2e4"
+        : "rgba(244, 201, 107, 0.34)";
+      ctx.lineWidth = this.portalActive ? 3 : 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, portalR * activeScale, 0, TWO_PI);
+      ctx.stroke();
+
+      if (this.portalActive) {
+        if (this._bioluminescence) {
+          const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, portalR * 1.9);
+          glow.addColorStop(0, `rgba(230, 252, 255, ${0.4 + charge * 0.5})`);
+          glow.addColorStop(0.5, `rgba(78, 242, 228, ${0.25 + charge * 0.4})`);
+          glow.addColorStop(1, "rgba(70, 184, 255, 0)");
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.arc(0, 0, portalR * 1.9, 0, TWO_PI);
+          ctx.fill();
+        }
+
+        // Rotating inner portal spokes
+        ctx.rotate(elapsed * 2.8);
+        ctx.strokeStyle = "rgba(70, 184, 255, 0.8)";
+        ctx.lineWidth = 1.6;
+        for (let i = 0; i < 6; i += 1) {
+          const a = (i / 6) * TWO_PI;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(Math.cos(a) * portalR * activeScale, Math.sin(a) * portalR * activeScale);
+          ctx.stroke();
+        }
+      } else {
+        ctx.fillStyle = "#d4af6a";
+        ctx.beginPath();
+        ctx.arc(0, 0, 4, 0, TWO_PI);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    /**
+     * Draws the Target Constellation Diagram blueprint panel in the top-left corner.
+     */
+    _drawTargetDiagramCard(ctx, viewport, elapsed) {
+      if (!this.recognizer || !this.recognizer.currentPattern || viewport.width < 460) {
+        return;
+      }
+
+      const pattern = this.recognizer.currentPattern;
+      const cardX = 20;
+      const cardY = 76;
+      const cardW = 176;
+      const cardH = 186;
+
+      ctx.save();
+      ctx.fillStyle = "rgba(5, 15, 29, 0.82)";
+      ctx.strokeStyle = this.recognizer.inAlignmentZone || this.recognizer.isCelebrating
+        ? "rgba(78, 242, 228, 0.72)"
+        : "rgba(70, 184, 255, 0.38)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      if (ctx.roundRect) {
+        ctx.roundRect(cardX, cardY, cardW, cardH, 10);
+      } else {
+        ctx.rect(cardX, cardY, cardW, cardH);
+      }
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
+      ctx.fillStyle = "#46b8ff";
+      ctx.fillText(
+        `TARGET DIAGRAM (${this.recognizer.completedCount}/${this.recognizer.totalCount})`,
+        cardX + 12,
+        cardY + 18
+      );
+
+      ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
+      ctx.fillStyle = "#eaf4ff";
+      ctx.fillText(pattern.name.toUpperCase(), cardX + 12, cardY + 36);
+
+      ctx.font = '500 10.5px "Segoe UI", system-ui, sans-serif';
+      ctx.fillStyle = "#8ea9c7";
+      ctx.fillText(pattern.subtitle, cardX + 12, cardY + 51);
+
+      // Mini constellation schematic
+      const cx = cardX + cardW * 0.5;
+      const cy = cardY + 110;
+      const miniR = 46;
+
+      ctx.strokeStyle = "rgba(70, 184, 255, 0.22)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(cx, cy, miniR, 0, TWO_PI);
+      ctx.stroke();
+
+      ctx.strokeStyle = this.recognizer.isCelebrating
+        ? "#4ef2e4"
+        : "rgba(78, 242, 228, 0.62)";
+      ctx.lineWidth = 1.6;
+      for (const [a, b] of pattern.edges) {
+        const sa = pattern.stars[a];
+        const sb = pattern.stars[b];
+        if (!sa || !sb) continue;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(sa.angle) * miniR * sa.ringFrac, cy + Math.sin(sa.angle) * miniR * sa.ringFrac);
+        ctx.lineTo(cx + Math.cos(sb.angle) * miniR * sb.ringFrac, cy + Math.sin(sb.angle) * miniR * sb.ringFrac);
+        ctx.stroke();
+      }
+
+      for (let i = 0; i < pattern.stars.length; i += 1) {
+        const s = pattern.stars[i];
+        const sx = cx + Math.cos(s.angle) * miniR * s.ringFrac;
+        const sy = cy + Math.sin(s.angle) * miniR * s.ringFrac;
+        const pulse = 0.5 + 0.5 * Math.sin(elapsed * 4 + i);
+        ctx.fillStyle = i === 0 ? "#f4c96b" : "#4ef2e4";
+        ctx.beginPath();
+        ctx.arc(sx, sy, 2.5 + pulse * 0.8, 0, TWO_PI);
+        ctx.fill();
+      }
+
+      // Alignment meter bar inside diagram card
+      const barX = cardX + 12;
+      const barY = cardY + cardH - 18;
+      const barW = cardW - 24;
+      ctx.fillStyle = "rgba(142, 169, 199, 0.2)";
+      ctx.fillRect(barX, barY, barW, 5);
+      ctx.fillStyle = this.recognizer.inAlignmentZone ? "#4ef2e4" : "#46b8ff";
+      ctx.fillRect(barX, barY, barW * (this.recognizer.alignmentPct / 100), 5);
+
+      ctx.restore();
+    }
+
+    _drawSuccessBanner(ctx, viewport) {
+      const b = this.successBanner;
+      const t = b.life / b.maxLife;
+      const alpha = t < 0.15 ? t / 0.15 : t > 0.75 ? (1 - t) / 0.25 : 1;
+
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+      const boxW = Math.min(440, viewport.width - 40);
+      const boxH = 58;
+      const bx = viewport.centerX - boxW * 0.5;
+      const by = 82;
+
+      ctx.fillStyle = "rgba(5, 22, 40, 0.88)";
+      ctx.strokeStyle = "#4ef2e4";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      if (ctx.roundRect) {
+        ctx.roundRect(bx, by, boxW, boxH, 10);
+      } else {
+        ctx.rect(bx, by, boxW, boxH);
+      }
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = '700 14px "Segoe UI", system-ui, sans-serif';
+      ctx.fillStyle = "#4ef2e4";
+      ctx.fillText(b.title, viewport.centerX, by + 22);
+
+      ctx.font = '500 11.5px "Segoe UI", system-ui, sans-serif';
+      ctx.fillStyle = "#cfe6ff";
+      ctx.fillText(b.subtitle, viewport.centerX, by + 42);
+      ctx.restore();
     }
 
     _drawAlignmentEffects(ctx, baseRadius) {
@@ -942,7 +1138,7 @@
         const r = baseRadius * ripple.ringFrac;
         const x = Math.cos(ripple.angle) * r;
         const y = Math.sin(ripple.angle) * r;
-        const radius = 10 + ripple.progress * 44;
+        const radius = 10 + ripple.progress * 48;
         ctx.save();
         ctx.globalAlpha = 1 - ripple.progress;
         ctx.strokeStyle = ripple.color;
@@ -970,14 +1166,14 @@
       for (const c of this.callouts) {
         const r = baseRadius * c.ringFrac;
         const x = Math.cos(c.angle) * r;
-        const y = Math.sin(c.angle) * r - 20 - (c.life / c.maxLife) * 22;
+        const y = Math.sin(c.angle) * r - 20 - (c.life / c.maxLife) * 24;
         const alpha = 1 - Math.pow(c.life / c.maxLife, 1.4);
         ctx.save();
         ctx.globalAlpha = alpha;
-        ctx.font = '700 12px "Segoe UI", system-ui, sans-serif';
+        ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillStyle = "#6df5b2";
+        ctx.fillStyle = "#4ef2e4";
         ctx.fillText(c.text, x, y);
         ctx.restore();
       }
@@ -994,8 +1190,8 @@
       const scale = maxRadius / Math.exp(growth * maxTheta);
       const steps = 220;
 
-      ctx.strokeStyle = "rgba(93, 226, 212, 0.78)";
-      ctx.lineWidth = 1.75;
+      ctx.strokeStyle = "rgba(78, 242, 228, 0.65)";
+      ctx.lineWidth = 1.65;
       ctx.beginPath();
 
       for (let i = 0; i <= steps; i += 1) {
@@ -1011,7 +1207,7 @@
       }
       ctx.stroke();
 
-      ctx.strokeStyle = "rgba(212, 175, 106, 0.28)";
+      ctx.strokeStyle = "rgba(212, 175, 106, 0.24)";
       ctx.lineWidth = 1;
       for (let theta = Math.PI * 0.5; theta <= maxTheta; theta += Math.PI * 0.35) {
         const rOuter = scale * Math.exp(growth * theta);
@@ -1092,18 +1288,20 @@
       if (!this.onMetrics) return;
       const rawDeg = ((this.bearing * 180) / Math.PI) % 360;
       const bearingDeg = rawDeg < 0 ? rawDeg + 360 : rawDeg;
-      const calibratedCount = this.nodes.filter((n) => n.calibrated).length;
-      const activeNode = this.nodes.find((n) => !n.calibrated) || null;
+      const rec = this.recognizer;
+      const pattern = rec ? rec.currentPattern : null;
+
       this.onMetrics({
         bearingDeg,
         zoom: this.zoom,
-        calibratedCount,
-        totalNodes: this.nodes.length,
-        activeGlyph: activeNode ? activeNode.glyph : null,
-        alignmentPct: this.alignmentPct,
-        inAlignmentZone: this.inAlignmentZone,
+        constellationsCompleted: rec ? rec.completedCount : 0,
+        totalConstellations: rec ? rec.totalCount : 0,
+        constellationName: pattern ? pattern.name : "",
+        alignmentPct: rec ? rec.alignmentPct : 100,
+        inAlignmentZone: rec ? rec.inAlignmentZone : false,
         pressure: this.pressure,
         hasPressureGauge: this.levelConfig.hasPressureGauge,
+        portalActive: this.portalActive,
         portalCharge: this.portalCharge,
         hasPortalCore: this.levelConfig.hasPortalCore,
       });
