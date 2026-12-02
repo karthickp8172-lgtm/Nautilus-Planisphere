@@ -285,6 +285,9 @@
 
     window.addEventListener("beforeunload", () => {
       menuController.destroy();
+      planisphereScene.destroy();
+      menuBackdropScene.destroy();
+      soundCue.destroy();
       engine.destroy();
     });
   }

@@ -253,10 +253,21 @@
 
         osc.connect(gain);
         gain.connect(this._ctx.destination);
+        osc.onended = () => {
+          osc.disconnect();
+          gain.disconnect();
+        };
         osc.start(now);
         osc.stop(now + durationSec + 0.02);
       } catch {
         // Ignore audio errors if blocked before user gesture.
+      }
+    }
+
+    destroy() {
+      if (this._ctx && typeof this._ctx.close === "function") {
+        this._ctx.close().catch(() => {});
+        this._ctx = null;
       }
     }
   }

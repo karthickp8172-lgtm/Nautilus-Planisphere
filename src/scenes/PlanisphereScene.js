@@ -38,7 +38,8 @@
       this.soundCue = soundCue;
       this.onLevelComplete = onLevelComplete;
       this.onLevelFailed = onLevelFailed;
-      this.allowPause = true;
+      this._unsubscribeSettings = null;
+      this._spiralUnitData = this._buildSpiralUnitData();
 
       this.currentLevel = 1;
       this.levelConfig = Nautilus.getLevelConfig(1);
@@ -88,7 +89,7 @@
       this._bioluminescence = true;
 
       if (this.settingsStore) {
-        this.settingsStore.subscribe((settings) => {
+        this._unsubscribeSettings = this.settingsStore.subscribe((settings) => {
           const densityChanged = settings.particleDensity !== this._density;
           this._density = settings.particleDensity;
           this._bioluminescence = settings.bioluminescence;
@@ -105,6 +106,39 @@
           }
         });
       }
+    }
+
+    get allowPause() {
+      return this.outcome === null;
+    }
+
+    destroy() {
+      if (this._unsubscribeSettings) {
+        this._unsubscribeSettings();
+        this._unsubscribeSettings = null;
+      }
+    }
+
+    _buildSpiralUnitData() {
+      const turns = 3.25;
+      const maxTheta = turns * TWO_PI;
+      const growth = 0.175;
+      const invMax = 1 / Math.exp(growth * maxTheta);
+      const pts = [];
+      for (let i = 0; i <= 200; i += 1) {
+        const theta = (i / 200) * maxTheta;
+        const rNorm = Math.exp(growth * theta) * invMax;
+        pts.push({ ux: Math.cos(theta) * rNorm, uy: Math.sin(theta) * rNorm });
+      }
+      const spokes = [];
+      for (let theta = Math.PI * 0.5; theta <= maxTheta; theta += Math.PI * 0.35) {
+        const rOuter = Math.exp(growth * theta) * invMax;
+        const rInner = theta > TWO_PI ? Math.exp(growth * (theta - TWO_PI)) * invMax : 0;
+        const cos = Math.cos(theta);
+        const sin = Math.sin(theta);
+        spokes.push({ x1: cos * rInner, y1: sin * rInner, x2: cos * rOuter, y2: sin * rOuter });
+      }
+      return { pts, spokes };
     }
 
     /**
@@ -812,16 +846,21 @@
     }
 
     _spawnStarBurst(angle, ringFrac, color, count = 14) {
-      this.ripples.push({
-        angle,
-        ringFrac,
-        progress: 0,
-        duration: 0.85,
-        color,
-      });
+      if (this.ripples.length < 24) {
+        this.ripples.push({
+          angle,
+          ringFrac,
+          progress: 0,
+          duration: 0.85,
+          color,
+        });
+      }
 
-      for (let i = 0; i < count; i += 1) {
-        const burstAngle = (i / count) * TWO_PI + Math.random() * 0.25;
+      const maxParticles = 180;
+      const room = Math.max(0, maxParticles - this.burstParticles.length);
+      const spawnCount = Math.min(count, room);
+      for (let i = 0; i < spawnCount; i += 1) {
+        const burstAngle = (i / Math.max(1, spawnCount)) * TWO_PI + Math.random() * 0.25;
         const speed = 35 + Math.random() * 85;
         this.burstParticles.push({
           angle,
@@ -1586,8 +1625,8 @@
 
       const pattern = this.recognizer.currentPattern;
       const cardX = 20;
-      const cardY = viewport.width < 1120 ? 102 : 76;
-      const cardW = 180;
+      const cardY = viewport.width < 680 ? 126 : viewport.width < 1120 ? 104 : 78;
+      const cardW = 196;
       const cardH = 198;
 
       ctx.save();
@@ -1610,12 +1649,13 @@
       ctx.fillText(
         `TARGET DIAGRAM (${this.recognizer.completedCount}/${this.recognizer.totalCount})`,
         cardX + 12,
-        cardY + 18
+        cardY + 18,
+        cardW - 24
       );
 
       ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
       ctx.fillStyle = "#eaf4ff";
-      ctx.fillText(pattern.name.toUpperCase(), cardX + 12, cardY + 36);
+      ctx.fillText(pattern.name.toUpperCase(), cardX + 12, cardY + 36, cardW - 24);
 
       ctx.font = '500 10.5px "Segoe UI", system-ui, sans-serif';
       ctx.fillStyle = "#8ea9c7";
@@ -1623,7 +1663,7 @@
         this.recognizer.stageCount > 1
           ? `Stage ${this.recognizer.activeStageIndex + 1}/${this.recognizer.stageCount}: ${(this.recognizer.currentStageConfig && this.recognizer.currentStageConfig.label) || pattern.subtitle}`
           : pattern.subtitle;
-      ctx.fillText(subText, cardX + 12, cardY + 51);
+      ctx.fillText(subText, cardX + 12, cardY + 51, cardW - 24);
 
       // Multi-pattern progression pips
       const totalP = this.recognizer.totalCount;
@@ -1728,7 +1768,7 @@
       const boxW = Math.min(440, viewport.width - 40);
       const boxH = 58;
       const bx = viewport.centerX - boxW * 0.5;
-      const by = 82;
+      const by = viewport.width < 680 ? 128 : viewport.width < 1120 ? 104 : 82;
 
       ctx.fillStyle = "rgba(5, 22, 40, 0.88)";
       ctx.strokeStyle = "#4ef2e4";
@@ -1784,10 +1824,12 @@
         ctx.restore();
       }
 
-      for (const c of this.callouts) {
+      const recentCallouts = this.callouts.slice(-4);
+      for (let i = 0; i < recentCallouts.length; i += 1) {
+        const c = recentCallouts[i];
         const r = baseRadius * c.ringFrac;
         const x = Math.cos(c.angle) * r;
-        const y = Math.sin(c.angle) * r - 20 - (c.life / c.maxLife) * 24;
+        const y = Math.sin(c.angle) * r - 20 - i * 18 - (c.life / c.maxLife) * 24;
         const alpha = 1 - Math.pow(c.life / c.maxLife, 1.4);
         ctx.save();
         ctx.globalAlpha = alpha;
@@ -1805,21 +1847,15 @@
      * @param {number} maxRadius
      */
     _drawNautilusSpiral(ctx, maxRadius) {
-      const turns = 3.25;
-      const maxTheta = turns * TWO_PI;
-      const growth = 0.175;
-      const scale = maxRadius / Math.exp(growth * maxTheta);
-      const steps = 220;
+      const { pts, spokes } = this._spiralUnitData;
 
       ctx.strokeStyle = "rgba(78, 242, 228, 0.65)";
       ctx.lineWidth = 1.65;
       ctx.beginPath();
 
-      for (let i = 0; i <= steps; i += 1) {
-        const theta = (i / steps) * maxTheta;
-        const r = scale * Math.exp(growth * theta);
-        const x = Math.cos(theta) * r;
-        const y = Math.sin(theta) * r;
+      for (let i = 0; i < pts.length; i += 1) {
+        const x = pts[i].ux * maxRadius;
+        const y = pts[i].uy * maxRadius;
         if (i === 0) {
           ctx.moveTo(x, y);
         } else {
@@ -1830,15 +1866,10 @@
 
       ctx.strokeStyle = "rgba(212, 175, 106, 0.24)";
       ctx.lineWidth = 1;
-      for (let theta = Math.PI * 0.5; theta <= maxTheta; theta += Math.PI * 0.35) {
-        const rOuter = scale * Math.exp(growth * theta);
-        const rInner = theta > TWO_PI ? scale * Math.exp(growth * (theta - TWO_PI)) : 0;
-        const cos = Math.cos(theta);
-        const sin = Math.sin(theta);
-
+      for (const s of spokes) {
         ctx.beginPath();
-        ctx.moveTo(cos * rInner, sin * rInner);
-        ctx.lineTo(cos * rOuter, sin * rOuter);
+        ctx.moveTo(s.x1 * maxRadius, s.y1 * maxRadius);
+        ctx.lineTo(s.x2 * maxRadius, s.y2 * maxRadius);
         ctx.stroke();
       }
     }

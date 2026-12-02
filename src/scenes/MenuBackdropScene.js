@@ -33,6 +33,8 @@
 
       this._density = "high";
       this._bioluminescence = true;
+      this._unsubscribe = null;
+      this._spiralUnitPts = this._buildSpiralUnitTable();
 
       if (this.settingsStore) {
         this._unsubscribe = this.settingsStore.subscribe((settings) => {
@@ -44,6 +46,27 @@
           }
         });
       }
+    }
+
+    destroy() {
+      if (this._unsubscribe) {
+        this._unsubscribe();
+        this._unsubscribe = null;
+      }
+    }
+
+    _buildSpiralUnitTable() {
+      const turns = 3.1;
+      const maxTheta = turns * TWO_PI;
+      const growth = 0.175;
+      const invMax = 1 / Math.exp(growth * maxTheta);
+      const pts = [];
+      for (let i = 0; i <= 180; i += 1) {
+        const theta = (i / 180) * maxTheta;
+        const rNorm = Math.exp(growth * theta) * invMax;
+        pts.push({ ux: Math.cos(theta) * rNorm, uy: Math.sin(theta) * rNorm });
+      }
+      return pts;
     }
 
     onEnter() {
@@ -246,21 +269,17 @@
         ctx.stroke();
       }
 
-      // Logarithmic nautilus spiral watermark
-      const turns = 3.1;
-      const maxTheta = turns * TWO_PI;
-      const growth = 0.175;
-      const scale = (radius * 0.78) / Math.exp(growth * maxTheta);
+      // Logarithmic nautilus spiral watermark (uses precomputed unit table)
+      const spiralScale = radius * 0.78;
       ctx.strokeStyle = this._bioluminescence
         ? "rgba(93, 226, 212, 0.24)"
         : "rgba(93, 226, 212, 0.12)";
       ctx.lineWidth = 1.4;
       ctx.beginPath();
-      for (let i = 0; i <= 180; i += 1) {
-        const theta = (i / 180) * maxTheta;
-        const r = scale * Math.exp(growth * theta);
-        const x = Math.cos(theta) * r;
-        const y = Math.sin(theta) * r;
+      for (let i = 0; i < this._spiralUnitPts.length; i += 1) {
+        const p = this._spiralUnitPts[i];
+        const x = p.ux * spiralScale;
+        const y = p.uy * spiralScale;
         if (i === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       }

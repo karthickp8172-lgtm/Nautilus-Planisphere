@@ -102,7 +102,19 @@
      * @param {KeyboardEvent} event
      */
     _handleKeyDown(event) {
-      if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.code)) {
+      const target = event.target;
+      const inFormControl =
+        target instanceof Element &&
+        /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(target.tagName);
+      const inMenuUi =
+        target instanceof Element &&
+        Boolean(target.closest("#menu-overlay:not(.is-hidden), #game-outcome-overlay:not(.is-hidden)"));
+
+      if (
+        !inFormControl &&
+        !inMenuUi &&
+        ["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.code)
+      ) {
         event.preventDefault();
       }
       if (!this._keysDown.has(event.code)) {
