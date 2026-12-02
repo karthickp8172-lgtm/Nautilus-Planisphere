@@ -357,11 +357,17 @@
           12,
           viewport.centerX,
           viewport.centerY,
-          Math.max(viewport.width, viewport.height) * 0.62
+          Math.max(viewport.width, viewport.height) * 0.65
         );
-        finaleGrad.addColorStop(0, `rgba(78, 242, 228, ${finaleIntensity * 0.22})`);
-        finaleGrad.addColorStop(0.45, `rgba(70, 184, 255, ${finaleIntensity * 0.14})`);
-        finaleGrad.addColorStop(1, "rgba(1, 5, 14, 0)");
+        if (this.theme === "trench") {
+          finaleGrad.addColorStop(0, `rgba(78, 242, 228, ${finaleIntensity * 0.24})`);
+          finaleGrad.addColorStop(0.42, `rgba(139, 123, 255, ${finaleIntensity * 0.2})`);
+          finaleGrad.addColorStop(1, "rgba(2, 3, 11, 0)");
+        } else {
+          finaleGrad.addColorStop(0, `rgba(78, 242, 228, ${finaleIntensity * 0.22})`);
+          finaleGrad.addColorStop(0.45, `rgba(70, 184, 255, ${finaleIntensity * 0.14})`);
+          finaleGrad.addColorStop(1, "rgba(1, 5, 14, 0)");
+        }
         ctx.fillStyle = finaleGrad;
         ctx.fillRect(0, 0, viewport.width, viewport.height);
       }

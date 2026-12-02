@@ -528,10 +528,12 @@
 
       // Portal activation surge leading to level completion
       if (this.portalActive) {
-        const portalDuration = cfg.hasPortalCore || cfg.id === 2 ? 1.55 : 0.9;
+        const portalDuration = cfg.hasPortalCore || cfg.id === 2 || cfg.id === 3 ? 1.65 : 0.9;
         this.portalCharge = Math.min(1, this.portalCharge + dt / portalDuration);
-        if (Math.random() < dt * 16) {
-          this._spawnStarBurst(Math.random() * TWO_PI, 0.14 + Math.random() * 0.12, "#4ef2e4", 2);
+        if (Math.random() < dt * 18) {
+          const portalTint =
+            cfg.id === 3 && Math.random() > 0.45 ? "#8b7bff" : "#4ef2e4";
+          this._spawnStarBurst(Math.random() * TWO_PI, 0.14 + Math.random() * 0.14, portalTint, 2);
         }
         if (this.portalCharge >= 1) {
           this._triggerLevelComplete();
@@ -586,16 +588,23 @@
     _activatePortal() {
       this.portalActive = true;
       this.portalCharge = 0;
-      this.flashAlpha = 0.36;
+      this.flashAlpha = 0.38;
 
       this._spawnStarBurst(ZENITH_ANGLE, 0, "#4ef2e4", 28);
-      this._spawnStarBurst(ZENITH_ANGLE + Math.PI, 0.22, "#46b8ff", 16);
+      this._spawnStarBurst(
+        ZENITH_ANGLE + Math.PI,
+        0.22,
+        this.currentLevel === 3 ? "#8b7bff" : "#46b8ff",
+        18
+      );
       this.successBanner = {
         title: this.levelConfig.hasPortalCore
           ? "FINAL SKY PORTAL OPENING"
-          : this.currentLevel === 2
-            ? "CRUSHING DEPTHS PORTAL OPENING"
-            : "SECTOR PORTAL ACTIVATED",
+          : this.currentLevel === 3
+            ? "TRENCH LABYRINTH PORTAL OPENING"
+            : this.currentLevel === 2
+              ? "CRUSHING DEPTHS PORTAL OPENING"
+              : "SECTOR PORTAL ACTIVATED",
         subtitle: `All ${this.recognizer ? this.recognizer.totalCount : ""} Constellations Recognized`,
         life: 0,
         maxLife: 2.0,
@@ -1211,8 +1220,11 @@
         // Outer counter-rotating finale portal ring
         ctx.save();
         ctx.rotate(-elapsed * 1.9);
-        ctx.strokeStyle = `rgba(244, 201, 107, ${0.35 + charge * 0.55})`;
-        ctx.lineWidth = 2;
+        ctx.strokeStyle =
+          this.currentLevel === 3
+            ? `rgba(139, 123, 255, ${0.45 + charge * 0.5})`
+            : `rgba(244, 201, 107, ${0.35 + charge * 0.55})`;
+        ctx.lineWidth = 2.2;
         ctx.setLineDash([8, 6]);
         ctx.beginPath();
         ctx.arc(0, 0, portalR * (activeScale + 0.35), 0, TWO_PI);
