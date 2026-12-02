@@ -55,6 +55,15 @@
     }
 
     /**
+     * Schedules an upcoming pre-surge warning if the surge cycle is currently idle.
+     * @param {number} [delaySec=1.6]
+     */
+    scheduleSurgeWarning(delaySec = 1.6) {
+      if (!this.enabled || this.surgePhase !== "idle") return;
+      this._nextSurgeTimer = Math.min(this._nextSurgeTimer, Math.max(0.2, delaySec));
+    }
+
+    /**
      * Triggers player manual emergency vent purge (-20% pressure, 9s cooldown).
      * @returns {boolean}
      */

@@ -18,6 +18,7 @@
       return {
         highestUnlocked: this._state.highestUnlocked,
         completedLevels: [...this._state.completedLevels],
+        levelStats: { ...this._state.levelStats },
       };
     }
 
@@ -36,15 +37,40 @@
     }
 
     /**
-     * Marks a level completed and unlocks the subsequent level (up to Level 5).
      * @param {number} levelId
+     */
+    getLevelStats(levelId) {
+      return this._state.levelStats[String(levelId)] || null;
+    }
+
+    /**
+     * Marks a level completed, records completion stats, and unlocks the next level (up to Level 5).
+     * @param {number} levelId
+     * @param {object} [stats]
      * @returns {{ newlyUnlocked: number | null }}
      */
-    completeLevel(levelId) {
+    completeLevel(levelId, stats = null) {
       const id = Math.max(1, Math.min(MAX_LEVEL, Number(levelId) || 1));
       if (!this._state.completedLevels.includes(id)) {
         this._state.completedLevels.push(id);
         this._state.completedLevels.sort((a, b) => a - b);
+      }
+
+      if (stats && typeof stats === "object") {
+        const key = String(id);
+        const prev = this._state.levelStats[key];
+        const elapsed = typeof stats.elapsed === "number" ? stats.elapsed : null;
+        this._state.levelStats[key] = {
+          constellationsCompleted: Number(stats.constellationsCompleted || 0),
+          totalConstellations: Number(stats.totalConstellations || 0),
+          peakPressure: Math.round(Number(stats.peakPressure || 0)),
+          maxDepthMeters: Math.round(Number(stats.maxDepthMeters || 0)),
+          surgesSurvived: Number(stats.surgesSurvived || 0),
+          bestTimeSec:
+            prev && typeof prev.bestTimeSec === "number" && elapsed !== null
+              ? Math.min(prev.bestTimeSec, elapsed)
+              : elapsed,
+        };
       }
 
       let newlyUnlocked = null;
@@ -63,6 +89,7 @@
       this._state = {
         highestUnlocked: 1,
         completedLevels: [],
+        levelStats: {},
       };
       this._save();
       this._notify();
@@ -84,7 +111,7 @@
       try {
         const raw = root.localStorage ? root.localStorage.getItem(STORAGE_KEY) : null;
         if (!raw) {
-          return { highestUnlocked: 1, completedLevels: [] };
+          return { highestUnlocked: 1, completedLevels: [], levelStats: {} };
         }
         const parsed = JSON.parse(raw);
         const highest =
@@ -96,12 +123,15 @@
               .map(Number)
               .filter((n) => Number.isInteger(n) && n >= 1 && n <= MAX_LEVEL)
           : [];
+        const levelStats =
+          parsed.levelStats && typeof parsed.levelStats === "object" ? parsed.levelStats : {};
         return {
           highestUnlocked: highest,
           completedLevels: Array.from(new Set(completed)).sort((a, b) => a - b),
+          levelStats,
         };
       } catch {
-        return { highestUnlocked: 1, completedLevels: [] };
+        return { highestUnlocked: 1, completedLevels: [], levelStats: {} };
       }
     }
 

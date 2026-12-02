@@ -26,14 +26,27 @@
     const progressStore = new Nautilus.ProgressStore();
     const soundCue = new Nautilus.SoundCue(settingsStore);
 
+    let menuController = null;
+    let planisphereScene = null;
+
     const engine = new Nautilus.Engine({
       canvas,
-      onTelemetry: ({ fps, paused }) => {
+      onTelemetry: ({ fps, paused, scene }) => {
         if (fpsEl) {
           fpsEl.textContent = `FPS: ${fps}`;
         }
         if (statusEl) {
-          statusEl.textContent = paused ? "Paused" : "Engine Active";
+          if (scene === "planisphere" && planisphereScene && planisphereScene.outcome === "won") {
+            statusEl.textContent = "Level Completed";
+          } else if (
+            scene === "planisphere" &&
+            planisphereScene &&
+            planisphereScene.outcome === "failed"
+          ) {
+            statusEl.textContent = "Hull Breach";
+          } else {
+            statusEl.textContent = paused ? "Paused" : "Engine Active";
+          }
         }
       },
     });
@@ -42,9 +55,7 @@
       settingsStore,
     });
 
-    let menuController = null;
-
-    const planisphereScene = new Nautilus.PlanisphereScene({
+    planisphereScene = new Nautilus.PlanisphereScene({
       settingsStore,
       soundCue,
       onMetrics: ({
@@ -67,6 +78,8 @@
         depthMeters,
         portalActive,
         portalCharge,
+        levelCompleted,
+        levelFailed,
       }) => {
         if (coordsEl) {
           coordsEl.textContent = `Bearing: ${bearingDeg.toFixed(1)}°`;
@@ -75,22 +88,29 @@
           zoomEl.textContent = `Zoom: ${zoom.toFixed(2)}×`;
         }
         if (puzzleEl) {
-          puzzleEl.textContent = portalActive
-            ? `Portal: ${Math.round(portalCharge * 100)}%`
-            : `Puzzle: ${puzzleNumber}/${totalConstellations}`;
+          puzzleEl.textContent = levelCompleted
+            ? "Portal: 100%"
+            : portalActive
+              ? `Portal: ${Math.round(portalCharge * 100)}%`
+              : `Puzzle: ${puzzleNumber}/${totalConstellations}`;
         }
         if (objectiveEl) {
           objectiveEl.textContent = `Cleared: ${constellationsCompleted}/${totalConstellations}`;
         }
         if (alignEl) {
-          if (portalActive) {
+          if (levelCompleted) {
+            alignEl.textContent = "Level Cleared!";
+          } else if (portalActive) {
             alignEl.textContent = "Portal Active";
           } else if (constellationName) {
             alignEl.textContent = `${constellationName}: ${alignmentPct}%`;
           } else {
             alignEl.textContent = `Match: ${alignmentPct}%`;
           }
-          alignEl.classList.toggle("is-locked-zone", Boolean(inAlignmentZone || portalActive));
+          alignEl.classList.toggle("is-locked-zone", Boolean(inAlignmentZone || portalActive || levelCompleted));
+        }
+        if (statusEl && (levelCompleted || levelFailed)) {
+          statusEl.textContent = levelCompleted ? "Level Completed" : "Hull Breach";
         }
         if (depthEl) {
           depthEl.textContent = `Depth: ${Math.round(depthMeters).toLocaleString()} m`;
@@ -131,13 +151,14 @@
           }
         }
       },
-      onLevelComplete: ({ level }) => {
-        const { newlyUnlocked } = progressStore.completeLevel(level);
+      onLevelComplete: (stats) => {
+        const { newlyUnlocked } = progressStore.completeLevel(stats.level, stats);
         if (menuController) {
           menuController.showOutcome({
             type: "won",
-            level,
+            level: stats.level,
             newlyUnlocked,
+            stats,
           });
         }
       },
@@ -170,6 +191,9 @@
       onLaunchLevel: ({ sectorName }) => {
         if (levelEl) {
           levelEl.textContent = sectorName;
+        }
+        if (statusEl) {
+          statusEl.textContent = "Engine Active";
         }
       },
     });

@@ -69,7 +69,12 @@
       this._metricsTimer = 0;
 
       this.pressure = 0;
+      this.peakPressure = 0;
       this.currentDepthMeters = 420;
+      this.maxDepthMeters = 420;
+      this.surgesSurvived = 0;
+      this.ventsUsed = 0;
+      this._lastPatternId = null;
       this.levelElapsed = 0;
       this.portalActive = false;
       this.portalCharge = 0;
@@ -136,7 +141,12 @@
       this.parallaxX = 0;
       this.parallaxY = 0;
       this.pressure = this.pressureSystem.pressure;
+      this.peakPressure = 0;
       this.currentDepthMeters = this.levelConfig.baseDepthMeters || 420;
+      this.maxDepthMeters = this.currentDepthMeters;
+      this.surgesSurvived = 0;
+      this.ventsUsed = 0;
+      this._lastPatternId = patterns.length > 0 ? patterns[0].id : null;
       this.levelElapsed = 0;
       this.portalActive = false;
       this.portalCharge = 0;
@@ -317,6 +327,7 @@
       if (!vented) return false;
 
       this.pressure = this.pressureSystem.pressure;
+      this.ventsUsed += 1;
       this.callouts.push({
         angle: ZENITH_ANGLE,
         ringFrac: 0.48,
@@ -397,6 +408,14 @@
 
         if (result.allCompleted && !this.portalActive) {
           this._activatePortal();
+        } else if (
+          this.recognizer.currentPattern &&
+          this.recognizer.currentPattern.id !== this._lastPatternId
+        ) {
+          this._lastPatternId = this.recognizer.currentPattern.id;
+          if (this.recognizer.currentPattern.surgeOnEnter) {
+            this.pressureSystem.scheduleSurgeWarning(1.6);
+          }
         }
       }
 
@@ -408,9 +427,15 @@
           portalActive: this.portalActive,
         });
         this.pressure = this.pressureSystem.pressure;
+        this.peakPressure = Math.max(this.peakPressure, this.pressure);
         this.currentDepthMeters = Math.round(
           (cfg.baseDepthMeters || 420) + this.pressure * 3.2 + Math.sin(this.levelElapsed * 0.6) * 6
         );
+        this.maxDepthMeters = Math.max(this.maxDepthMeters, this.currentDepthMeters);
+
+        if (pEvents.surgeEnded) {
+          this.surgesSurvived += 1;
+        }
 
         if (pEvents.surgeWarningStarted) {
           this.callouts.push({
@@ -468,8 +493,11 @@
 
       // Portal activation surge leading to level completion
       if (this.portalActive) {
-        const portalDuration = cfg.hasPortalCore ? 1.45 : 0.85;
+        const portalDuration = cfg.hasPortalCore || cfg.id === 2 ? 1.55 : 0.9;
         this.portalCharge = Math.min(1, this.portalCharge + dt / portalDuration);
+        if (Math.random() < dt * 16) {
+          this._spawnStarBurst(Math.random() * TWO_PI, 0.14 + Math.random() * 0.12, "#4ef2e4", 2);
+        }
         if (this.portalCharge >= 1) {
           this._triggerLevelComplete();
         }
@@ -523,16 +551,19 @@
     _activatePortal() {
       this.portalActive = true;
       this.portalCharge = 0;
-      this.flashAlpha = 0.32;
+      this.flashAlpha = 0.36;
 
-      this._spawnStarBurst(ZENITH_ANGLE, 0, "#4ef2e4", 22);
+      this._spawnStarBurst(ZENITH_ANGLE, 0, "#4ef2e4", 28);
+      this._spawnStarBurst(ZENITH_ANGLE + Math.PI, 0.22, "#46b8ff", 16);
       this.successBanner = {
         title: this.levelConfig.hasPortalCore
           ? "FINAL SKY PORTAL OPENING"
-          : "SECTOR PORTAL ACTIVATED",
-        subtitle: "All Constellations Recognized",
+          : this.currentLevel === 2
+            ? "CRUSHING DEPTHS PORTAL OPENING"
+            : "SECTOR PORTAL ACTIVATED",
+        subtitle: `All ${this.recognizer ? this.recognizer.totalCount : ""} Constellations Recognized`,
         life: 0,
-        maxLife: 1.8,
+        maxLife: 2.0,
       };
 
       if (this.soundCue) {
@@ -608,6 +639,15 @@
     }
 
     _triggerLevelComplete() {
+      // Prevent accidental completion if required constellation puzzles are incomplete
+      if (
+        !this.recognizer ||
+        !this.recognizer.allCompleted ||
+        this.recognizer.completedCount < this.recognizer.totalCount
+      ) {
+        return;
+      }
+
       this.outcome = "won";
       this._emitMetrics();
       if (this.soundCue) {
@@ -618,7 +658,12 @@
           level: this.currentLevel,
           sectorName: this.sectorName,
           elapsed: this.levelElapsed,
-          constellationsCompleted: this.recognizer ? this.recognizer.completedCount : 1,
+          constellationsCompleted: this.recognizer.completedCount,
+          totalConstellations: this.recognizer.totalCount,
+          peakPressure: this.peakPressure,
+          maxDepthMeters: this.maxDepthMeters,
+          surgesSurvived: this.surgesSurvived,
+          ventsUsed: this.ventsUsed,
         });
       }
     }
@@ -644,6 +689,7 @@
         surgePhase: this.pressureSystem.surgePhase,
         surgeIntensity: this.pressureSystem.surgeIntensity,
         stabilizePulse: this.pressureSystem.stabilizePulse,
+        finaleIntensity: this.portalActive ? this.portalCharge : 0,
       });
       this._drawTargetDiagramCard(ctx, viewport, state.elapsedTime);
 
@@ -1089,6 +1135,17 @@
           ctx.fill();
         }
 
+        // Outer counter-rotating finale portal ring
+        ctx.save();
+        ctx.rotate(-elapsed * 1.9);
+        ctx.strokeStyle = `rgba(244, 201, 107, ${0.35 + charge * 0.55})`;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.arc(0, 0, portalR * (activeScale + 0.35), 0, TWO_PI);
+        ctx.stroke();
+        ctx.restore();
+
         // Rotating inner portal spokes
         ctx.rotate(elapsed * 2.8);
         ctx.strokeStyle = "rgba(70, 184, 255, 0.8)";
@@ -1442,6 +1499,8 @@
         portalActive: this.portalActive,
         portalCharge: this.portalCharge,
         hasPortalCore: this.levelConfig.hasPortalCore,
+        levelCompleted: this.outcome === "won",
+        levelFailed: this.outcome === "failed",
       });
     }
   }

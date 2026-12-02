@@ -78,10 +78,44 @@
         name: "Bathyal Beacon",
         subtitle: "3-Node Depth Triad",
         initialOffset: 148 * DEG,
+        surgeOnEnter: true,
         stars: [
           { glyph: "α", angle: -65 * DEG, ringFrac: 0.44 },
           { glyph: "β", angle: 55 * DEG, ringFrac: 0.74 },
           { glyph: "γ", angle: 175 * DEG, ringFrac: 0.74 },
+        ],
+        edges: [
+          [0, 1],
+          [1, 2],
+          [2, 0],
+        ],
+      },
+      {
+        id: "pressure-prism",
+        name: "Pressure Prism",
+        subtitle: "3-Node Multi-Ring Span",
+        initialOffset: -158 * DEG,
+        stars: [
+          { glyph: "α", angle: -155 * DEG, ringFrac: 0.8 },
+          { glyph: "β", angle: -25 * DEG, ringFrac: 0.42 },
+          { glyph: "γ", angle: 105 * DEG, ringFrac: 0.64 },
+        ],
+        edges: [
+          [0, 1],
+          [1, 2],
+          [2, 0],
+        ],
+      },
+      {
+        id: "crushing-apex",
+        name: "Crushing Apex",
+        subtitle: "3-Node Finale Triad",
+        initialOffset: 170 * DEG,
+        surgeOnEnter: true,
+        stars: [
+          { glyph: "α", angle: -90 * DEG, ringFrac: 0.82 },
+          { glyph: "β", angle: 18 * DEG, ringFrac: 0.44 },
+          { glyph: "γ", angle: 146 * DEG, ringFrac: 0.68 },
         ],
         edges: [
           [0, 1],

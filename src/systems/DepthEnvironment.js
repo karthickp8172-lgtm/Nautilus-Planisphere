@@ -214,7 +214,11 @@
      *   stabilizePulse: number,
      * }} fx
      */
-    renderPressureEffects(ctx, viewport, { pressureState, surgePhase, surgeIntensity, stabilizePulse }) {
+    renderPressureEffects(
+      ctx,
+      viewport,
+      { pressureState, surgePhase, surgeIntensity, stabilizePulse, finaleIntensity = 0 }
+    ) {
       // Subtle underwater refraction / distortion wave bands during surge
       if (this.enabled && surgeIntensity > 0.04) {
         ctx.save();
@@ -273,6 +277,23 @@
         safeGrad.addColorStop(0, "rgba(78, 242, 228, 0)");
         safeGrad.addColorStop(1, `rgba(78, 242, 228, ${stabilizePulse * 0.22})`);
         ctx.fillStyle = safeGrad;
+        ctx.fillRect(0, 0, viewport.width, viewport.height);
+      }
+
+      // Dramatic finale portal underwater illumination
+      if (finaleIntensity > 0.01) {
+        const finaleGrad = ctx.createRadialGradient(
+          viewport.centerX,
+          viewport.centerY,
+          12,
+          viewport.centerX,
+          viewport.centerY,
+          Math.max(viewport.width, viewport.height) * 0.62
+        );
+        finaleGrad.addColorStop(0, `rgba(78, 242, 228, ${finaleIntensity * 0.22})`);
+        finaleGrad.addColorStop(0.45, `rgba(70, 184, 255, ${finaleIntensity * 0.14})`);
+        finaleGrad.addColorStop(1, "rgba(1, 5, 14, 0)");
+        ctx.fillStyle = finaleGrad;
         ctx.fillRect(0, 0, viewport.width, viewport.height);
       }
     }

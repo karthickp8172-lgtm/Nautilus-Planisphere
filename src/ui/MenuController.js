@@ -51,6 +51,7 @@
       this.outcomeEyebrow = document.getElementById("outcome-eyebrow");
       this.outcomeTitle = document.getElementById("outcome-title");
       this.outcomeDesc = document.getElementById("outcome-desc");
+      this.outcomeStats = document.getElementById("outcome-stats");
       this.outcomeNextBtn = document.getElementById("outcome-next-btn");
       this.outcomeRetryBtn = document.getElementById("outcome-retry-btn");
       this.outcomeLevelsBtn = document.getElementById("outcome-levels-btn");
@@ -209,31 +210,45 @@
      * @param {number | null} [info.newlyUnlocked]
      * @param {string} [info.reason]
      */
-    showOutcome({ type, level, newlyUnlocked = null, reason = "" }) {
+    showOutcome({ type, level, newlyUnlocked = null, reason = "", stats = null }) {
       if (!this.outcomeOverlay) return;
       const cfg = Nautilus.getLevelConfig(level);
       this._activeLevel = cfg.id;
 
       if (type === "won") {
         if (this.outcomeEyebrow) {
-          this.outcomeEyebrow.textContent = `${cfg.code} // CALIBRATION COMPLETE`;
+          this.outcomeEyebrow.textContent =
+            cfg.id === 2
+              ? `${cfg.sectorName} // FINALE COMPLETE`
+              : `${cfg.code} // CALIBRATION COMPLETE`;
         }
         if (this.outcomeTitle) {
           this.outcomeTitle.textContent =
-            cfg.id === 5 ? "Final Sky Portal Activated" : `${cfg.title} Cleared`;
+            cfg.id === 5
+              ? "Final Sky Portal Activated"
+              : cfg.id === 2
+                ? "LEVEL 02 COMPLETED"
+                : `${cfg.title} Cleared`;
         }
         if (this.outcomeDesc) {
           if (newlyUnlocked) {
             const nextCfg = Nautilus.getLevelConfig(newlyUnlocked);
-            this.outcomeDesc.textContent = `${nextCfg.code}: ${nextCfg.title} is now unlocked in Level Selection.`;
+            this.outcomeDesc.textContent =
+              cfg.id === 2
+                ? `All five 3-node constellations aligned and the Crushing Depths portal is open. ${nextCfg.code} – ${nextCfg.title} is now unlocked!`
+                : `${nextCfg.code}: ${nextCfg.title} is now unlocked in Level Selection.`;
           } else if (cfg.id === 5) {
             this.outcomeDesc.textContent =
               "All five abyssal planisphere sectors calibrated and the Final Sky Portal is open.";
+          } else if (cfg.id === 2) {
+            this.outcomeDesc.textContent =
+              "Crushing Depths portal activated and Level 03 – Trench Labyrinth remains unlocked.";
           } else {
             this.outcomeDesc.textContent =
               "Sector calibration verified. Proceed to the next trench or replay for mastery.";
           }
         }
+        this._renderOutcomeStats(cfg, stats);
         if (this.outcomeNextBtn) {
           const hasNext = cfg.id < Nautilus.LEVELS.length && this.progressStore.isUnlocked(cfg.id + 1);
           this.outcomeNextBtn.classList.toggle("is-hidden", !hasNext);
@@ -253,6 +268,10 @@
           this.outcomeDesc.textContent =
             reason || "Abyssal pressure exceeded hull limits before all nodes locked.";
         }
+        if (this.outcomeStats) {
+          this.outcomeStats.classList.add("is-hidden");
+          this.outcomeStats.innerHTML = "";
+        }
         if (this.outcomeNextBtn) {
           this.outcomeNextBtn.classList.add("is-hidden");
         }
@@ -264,6 +283,52 @@
 
       this.outcomeOverlay.classList.remove("is-hidden");
       this.outcomeOverlay.setAttribute("aria-hidden", "false");
+    }
+
+    _renderOutcomeStats(cfg, stats) {
+      if (!this.outcomeStats) return;
+      if (!stats) {
+        this.outcomeStats.classList.add("is-hidden");
+        this.outcomeStats.innerHTML = "";
+        return;
+      }
+
+      const items = [
+        {
+          label: "Puzzles Cleared",
+          value: `${stats.constellationsCompleted || 0} / ${stats.totalConstellations || 0}`,
+        },
+        {
+          label: "Clear Time",
+          value: `${Number(stats.elapsed || 0).toFixed(1)}s`,
+        },
+        {
+          label: "Max Depth",
+          value: `${Math.round(Number(stats.maxDepthMeters || cfg.baseDepthMeters || 420)).toLocaleString()} m`,
+        },
+      ];
+
+      if (cfg.hasPressureGauge) {
+        items.push({
+          label: "Peak Pressure",
+          value: `${Math.round(Number(stats.peakPressure || 0))}%`,
+        });
+        items.push({
+          label: "Surges Survived",
+          value: String(Number(stats.surgesSurvived || 0)),
+        });
+      }
+
+      this.outcomeStats.innerHTML = items
+        .map(
+          (item) => `
+          <div class="outcome-stat">
+            <span class="outcome-stat__label">${item.label}</span>
+            <span class="outcome-stat__value">${item.value}</span>
+          </div>`
+        )
+        .join("");
+      this.outcomeStats.classList.remove("is-hidden");
     }
 
     hideOutcome() {
@@ -388,8 +453,11 @@
 
         const featuresHtml = lvl.features.map((f) => `<li>${f}</li>`).join("");
 
+        const savedStat = progress.levelStats && progress.levelStats[String(lvl.id)];
         const ctaText = unlocked
-          ? `Dive to ${lvl.code} \u2192`
+          ? savedStat && typeof savedStat.bestTimeSec === "number"
+            ? `Dive to ${lvl.code} (Best: ${savedStat.bestTimeSec.toFixed(1)}s) \u2192`
+            : `Dive to ${lvl.code} \u2192`
           : `Complete Level 0${lvl.id - 1} to Unlock`;
 
         card.innerHTML = `
