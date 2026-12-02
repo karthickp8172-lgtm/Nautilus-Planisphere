@@ -35,6 +35,8 @@ body {
 
 .app-shell {
   position: relative;
+  width: 100vw;
+  height: 100vh;
   width: 100dvw;
   height: 100dvh;
   overflow: hidden;
@@ -69,6 +71,7 @@ body {
   background: var(--hud-surface);
   border: 1px solid rgba(212, 175, 106, 0.28);
   border-radius: 10px;
+  -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
   pointer-events: none;
   transition: opacity 0.25s ease, transform 0.25s ease;
@@ -878,11 +881,16 @@ body {
 
 .outcome-card {
   width: min(490px, 100%);
+  max-height: calc(100vh - 48px);
+  max-height: calc(100dvh - 48px);
+  overflow-y: auto;
   padding: 28px;
   border-radius: 16px;
   border: 1px solid var(--panel-border);
   background: linear-gradient(160deg, rgba(6, 22, 42, 0.94), rgba(2, 9, 19, 0.96));
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.75), 0 0 36px rgba(78, 242, 228, 0.18);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
   transform: scale(1);
   transition: transform 0.28s ease;
 }

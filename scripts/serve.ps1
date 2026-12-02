@@ -3,6 +3,8 @@ param(
   [string]$Root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 )
 
+$Root = [System.IO.Path]::GetFullPath($Root)
+
 $mimeTypes = @{
   ".html" = "text/html; charset=utf-8"
   ".css"  = "text/css; charset=utf-8"
