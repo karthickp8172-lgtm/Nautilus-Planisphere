@@ -149,6 +149,7 @@
       this.surgesSurvived = 0;
       this.ventsUsed = 0;
       this._lastPatternId = patterns.length > 0 ? patterns[0].id : null;
+      this._lastStageKey = patterns.length > 0 ? `${patterns[0].id}:0` : null;
       this.levelElapsed = 0;
       this.portalActive = false;
       this.portalCharge = 0;
@@ -402,6 +403,20 @@
           this.soundCue.playAlignEnter();
         }
 
+        if (result.misalignedAttempt) {
+          this.flashAlpha = Math.max(this.flashAlpha, 0.12);
+          this.callouts.push({
+            angle: ZENITH_ANGLE,
+            ringFrac: 0.42,
+            text: "MISALIGNED — ADJUST DIAL",
+            life: 0,
+            maxLife: 1.05,
+          });
+          if (this.soundCue) {
+            this.soundCue.playMisaligned();
+          }
+        }
+
         // Gentle magnetic snap-assist inside alignment zone
         if (
           result.inAlignmentZone &&
@@ -413,24 +428,54 @@
           this.targetBearing += result.deltaRad * Math.min(1, dt * 6.5);
         }
 
+        if (result.stageCompleted && !result.patternCompleted) {
+          if (this.levelConfig.hasPressureGauge) {
+            this.pressureSystem.reducePressure(10);
+            this.pressure = this.pressureSystem.pressure;
+          }
+          const curPat = this.recognizer.currentPattern;
+          if (curPat && curPat.stars.length > 0) {
+            this._spawnStarBurst(
+              curPat.stars[0].angle,
+              curPat.stars[0].ringFrac,
+              "#60b8ff",
+              12
+            );
+          }
+          this.callouts.push({
+            angle: ZENITH_ANGLE,
+            ringFrac: 0.38,
+            text: `STAGE ${this.recognizer.activeStageIndex}/${this.recognizer.stageCount} LOCKED — NEXT SEQUENCE`,
+            life: 0,
+            maxLife: 1.25,
+          });
+          if (this.soundCue) {
+            this.soundCue.playStageLocked();
+          }
+        }
+
         if (result.patternCompleted && result.completedPattern) {
           this._onConstellationRecognized(result.completedPattern);
         }
 
+        const curPattern = this.recognizer.currentPattern;
+        const curStageKey = curPattern
+          ? `${curPattern.id}:${this.recognizer.activeStageIndex}`
+          : null;
         if (result.allCompleted && !this.portalActive) {
           this._activatePortal();
-        } else if (
-          this.recognizer.currentPattern &&
-          this.recognizer.currentPattern.id !== this._lastPatternId
-        ) {
-          this._lastPatternId = this.recognizer.currentPattern.id;
-          if (this.recognizer.currentPattern.surgeOnEnter) {
+        } else if (curPattern && curStageKey !== this._lastStageKey) {
+          this._lastPatternId = curPattern.id;
+          this._lastStageKey = curStageKey;
+          const stageCfg = this.recognizer.currentStageConfig || curPattern;
+          const isFirstStage = this.recognizer.activeStageIndex === 0;
+          if (stageCfg.surgeOnEnter || (isFirstStage && curPattern.surgeOnEnter)) {
             this.pressureSystem.scheduleSurgeWarning(1.6);
           }
-          if (this.recognizer.currentPattern.disturbanceOnEnter) {
+          if (stageCfg.disturbanceOnEnter || (isFirstStage && curPattern.disturbanceOnEnter)) {
             this.pressureSystem.scheduleDisturbanceWarning(1.4);
           }
-          if (this.recognizer.currentPattern.eclipseOnEnter) {
+          if (stageCfg.eclipseOnEnter || (isFirstStage && curPattern.eclipseOnEnter)) {
             this.pressureSystem.scheduleEclipseWarning(1.5);
           }
         }
@@ -582,7 +627,7 @@
       }
 
       this.flashAlpha = 0.28;
-      this.targetBearing = -pattern.initialOffset;
+      this.targetBearing = this.recognizer ? this.recognizer.targetBearing : -pattern.initialOffset;
       this.angularVelocity = 0;
 
       for (const star of pattern.stars) {
@@ -1000,6 +1045,10 @@
       const rec = this.recognizer;
       const charge = rec.isCelebrating ? 1 : rec.lockCharge;
       const inZone = rec.inAlignmentZone || rec.isCelebrating;
+      const nearMiss = rec.nearMissZone && !inZone;
+      const falseFlash = rec.falseConnectionFlash || 0;
+      const activeEdges = rec.currentEdges || pattern.edges;
+      const completedEdges = rec.completedStageEdges || [];
       const trans = rec.transitionProgress < 1 ? rec.transitionProgress : 1;
       const easeTrans = 1 - Math.pow(1 - trans, 3);
 
@@ -1010,14 +1059,51 @@
         ctx.scale(s, s);
       }
 
-      // Dashed target blueprint edges
+      // Already locked edges from completed earlier stages in multi-stage puzzles
+      if (completedEdges.length > 0) {
+        ctx.save();
+        if (this._bioluminescence) {
+          ctx.shadowColor = "#60b8ff";
+          ctx.shadowBlur = 10;
+        }
+        ctx.strokeStyle = "rgba(96, 184, 255, 0.78)";
+        ctx.lineWidth = 2.4;
+        for (let idx = 0; idx < completedEdges.length; idx += 1) {
+          const [a, b] = completedEdges[idx];
+          const sa = pattern.stars[a];
+          const sb = pattern.stars[b];
+          if (!sa || !sb) continue;
+          const x1 = Math.cos(sa.angle) * baseRadius * sa.ringFrac;
+          const y1 = Math.sin(sa.angle) * baseRadius * sa.ringFrac;
+          const x2 = Math.cos(sb.angle) * baseRadius * sb.ringFrac;
+          const y2 = Math.sin(sb.angle) * baseRadius * sb.ringFrac;
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+
+          const pt = (elapsed * 0.9 + idx * 0.25) % 1;
+          ctx.fillStyle = "#bce4ff";
+          ctx.beginPath();
+          ctx.arc(x1 + (x2 - x1) * pt, y1 + (y2 - y1) * pt, 1.9, 0, TWO_PI);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // Dashed target blueprint edges for current sequence
       ctx.save();
       ctx.setLineDash([4, 6]);
-      ctx.strokeStyle = inZone
-        ? "rgba(78, 242, 228, 0.45)"
-        : "rgba(70, 184, 255, 0.34)";
-      ctx.lineWidth = 1.4;
-      for (const [a, b] of pattern.edges) {
+      ctx.strokeStyle =
+        falseFlash > 0.05
+          ? `rgba(255, 107, 107, ${0.45 + falseFlash * 0.45})`
+          : inZone
+            ? "rgba(78, 242, 228, 0.5)"
+            : nearMiss
+              ? "rgba(255, 201, 120, 0.52)"
+              : "rgba(70, 184, 255, 0.34)";
+      ctx.lineWidth = falseFlash > 0.05 ? 2.1 : 1.4;
+      for (const [a, b] of activeEdges) {
         const sa = pattern.stars[a];
         const sb = pattern.stars[b];
         if (!sa || !sb) continue;
@@ -1032,7 +1118,8 @@
       if (charge > 0) {
         const pulse = 0.7 + 0.3 * Math.sin(elapsed * 8);
         const celebBoost = rec.isCelebrating ? 1 + Math.sin(rec.celebrationProgress * Math.PI) * 0.6 : 1;
-        const edgeCount = Math.max(1, pattern.edges.length);
+        const edgesToGlow = rec.isCelebrating ? rec.allPatternEdges : activeEdges;
+        const edgeCount = Math.max(1, edgesToGlow.length);
 
         ctx.save();
         if (this._bioluminescence) {
@@ -1042,8 +1129,8 @@
         ctx.strokeStyle = `rgba(78, 242, 228, ${(0.35 + 0.65 * charge) * pulse})`;
         ctx.lineWidth = (2.2 + charge * 1.8) * celebBoost;
 
-        for (let idx = 0; idx < pattern.edges.length; idx += 1) {
-          const [a, b] = pattern.edges[idx];
+        for (let idx = 0; idx < edgesToGlow.length; idx += 1) {
+          const [a, b] = edgesToGlow[idx];
           const sa = pattern.stars[a];
           const sb = pattern.stars[b];
           if (!sa || !sb) continue;
@@ -1080,17 +1167,22 @@
         ctx.restore();
       }
 
-      // Angular alignment guide arc for anchor star (index 0)
+      // Angular alignment guide arc for anchor star (index 0) using active stage offset
       if (!rec.isCelebrating && pattern.stars.length > 0) {
         const anchor = pattern.stars[0];
         const r = baseRadius * anchor.ringFrac;
-        const currentAnchorAngle = anchor.angle + pattern.initialOffset + this.bearing;
+        const currentAnchorAngle = anchor.angle + rec.currentOffset + this.bearing;
         const delta = normalizeAngle(anchor.angle - currentAnchorAngle);
 
         ctx.save();
-        ctx.strokeStyle = inZone
-          ? "rgba(78, 242, 228, 0.72)"
-          : "rgba(70, 184, 255, 0.32)";
+        ctx.strokeStyle =
+          falseFlash > 0.05
+            ? `rgba(255, 107, 107, ${0.45 + falseFlash * 0.45})`
+            : inZone
+              ? "rgba(78, 242, 228, 0.72)"
+              : nearMiss
+                ? "rgba(255, 201, 120, 0.62)"
+                : "rgba(70, 184, 255, 0.32)";
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.arc(0, 0, r, currentAnchorAngle, currentAnchorAngle + delta, delta < 0);
@@ -1098,7 +1190,7 @@
         ctx.restore();
       }
 
-      // Target sockets with sequential star activation rings
+      // Target sockets with sequential & concentric star activation rings
       const starCount = Math.max(1, pattern.stars.length);
       for (let i = 0; i < pattern.stars.length; i += 1) {
         const star = pattern.stars[i];
@@ -1110,27 +1202,44 @@
         const starActive = rec.isCelebrating || charge >= starThreshold + 0.15;
 
         if (this._bioluminescence) {
-          ctx.fillStyle = rec.isCelebrating
-            ? "rgba(78, 242, 228, 0.38)"
-            : inZone && starActive
-              ? "rgba(78, 242, 228, 0.28)"
-              : "rgba(70, 184, 255, 0.14)";
+          ctx.fillStyle =
+            falseFlash > 0.05
+              ? `rgba(255, 107, 107, ${0.22 * falseFlash})`
+              : rec.isCelebrating
+                ? "rgba(78, 242, 228, 0.38)"
+                : inZone && starActive
+                  ? "rgba(78, 242, 228, 0.28)"
+                  : "rgba(70, 184, 255, 0.14)";
           ctx.beginPath();
           ctx.arc(x, y, rec.isCelebrating ? 16 : 12 + socketPulse * 2, 0, TWO_PI);
           ctx.fill();
         }
 
-        ctx.strokeStyle = rec.isCelebrating
-          ? "#4ef2e4"
-          : this.inHazardAlert && i === 0
-            ? "#ff6b6b"
-            : inZone
+        ctx.strokeStyle =
+          falseFlash > 0.05
+            ? "#ff7b89"
+            : rec.isCelebrating
               ? "#4ef2e4"
-              : this.levelConfig.accent || "#46b8ff";
+              : this.inHazardAlert && i === 0
+                ? "#ff6b6b"
+                : inZone
+                  ? "#4ef2e4"
+                  : nearMiss
+                    ? "#ffc978"
+                    : this.levelConfig.accent || "#46b8ff";
         ctx.lineWidth = inZone || rec.isCelebrating ? 2.4 : 1.5;
         ctx.beginPath();
         ctx.arc(x, y, rec.isCelebrating ? 8.5 : 10, 0, TWO_PI);
         ctx.stroke();
+
+        // Dual concentric resonance ring when star activates
+        if (rec.isCelebrating || (inZone && starActive)) {
+          ctx.strokeStyle = "rgba(96, 184, 255, 0.52)";
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.arc(x, y, 16 + socketPulse * 2.5, 0, TWO_PI);
+          ctx.stroke();
+        }
 
         if (charge > 0) {
           const localCharge = Math.max(0, Math.min(1, (charge - starThreshold) / (1 - starThreshold)));
@@ -1164,16 +1273,25 @@
      * Draws the rotating star-wheel mask's star apertures and mask filaments.
      */
     _drawWheelMaskPattern(ctx, baseRadius, pattern, maskStars, elapsed) {
-      const trans = this.recognizer ? this.recognizer.transitionProgress : 1;
+      const rec = this.recognizer;
+      const trans = rec ? rec.transitionProgress : 1;
       const easeTrans = 1 - Math.pow(1 - trans, 3);
+      const maskEdges = rec ? rec.currentEdges : pattern.edges;
+      const falseFlash = rec ? rec.falseConnectionFlash : 0;
+      const nearMiss = rec ? rec.nearMissZone && !rec.inAlignmentZone : false;
 
       ctx.save();
       ctx.globalAlpha = easeTrans;
 
-      // Faint mask chord lines connecting wheel stars
-      ctx.strokeStyle = "rgba(78, 242, 228, 0.26)";
-      ctx.lineWidth = 1.2;
-      for (const [a, b] of pattern.edges) {
+      // Mask chord lines connecting wheel stars for the active sequence
+      ctx.strokeStyle =
+        falseFlash > 0.05
+          ? `rgba(255, 107, 107, ${0.35 + falseFlash * 0.45})`
+          : nearMiss
+            ? "rgba(255, 201, 120, 0.4)"
+            : "rgba(78, 242, 228, 0.26)";
+      ctx.lineWidth = falseFlash > 0.05 ? 1.8 : 1.2;
+      for (const [a, b] of maskEdges) {
         const sa = maskStars[a];
         const sb = maskStars[b];
         if (!sa || !sb) continue;
@@ -1329,7 +1447,11 @@
 
       ctx.font = '500 10.5px "Segoe UI", system-ui, sans-serif';
       ctx.fillStyle = "#8ea9c7";
-      ctx.fillText(pattern.subtitle, cardX + 12, cardY + 51);
+      const subText =
+        this.recognizer.stageCount > 1
+          ? `Stage ${this.recognizer.activeStageIndex + 1}/${this.recognizer.stageCount}: ${(this.recognizer.currentStageConfig && this.recognizer.currentStageConfig.label) || pattern.subtitle}`
+          : pattern.subtitle;
+      ctx.fillText(subText, cardX + 12, cardY + 51);
 
       // Multi-pattern progression pips
       const totalP = this.recognizer.totalCount;
@@ -1360,11 +1482,31 @@
       ctx.arc(cx, cy, miniR, 0, TWO_PI);
       ctx.stroke();
 
-      ctx.strokeStyle = this.recognizer.isCelebrating
-        ? "#4ef2e4"
-        : "rgba(78, 242, 228, 0.62)";
+      // Completed prior stage edges (if multi-stage)
+      const cardCompletedEdges = this.recognizer.completedStageEdges || [];
+      if (cardCompletedEdges.length > 0) {
+        ctx.strokeStyle = "rgba(96, 184, 255, 0.82)";
+        ctx.lineWidth = 1.8;
+        for (const [a, b] of cardCompletedEdges) {
+          const sa = pattern.stars[a];
+          const sb = pattern.stars[b];
+          if (!sa || !sb) continue;
+          ctx.beginPath();
+          ctx.moveTo(cx + Math.cos(sa.angle) * miniR * sa.ringFrac, cy + Math.sin(sa.angle) * miniR * sa.ringFrac);
+          ctx.lineTo(cx + Math.cos(sb.angle) * miniR * sb.ringFrac, cy + Math.sin(sb.angle) * miniR * sb.ringFrac);
+          ctx.stroke();
+        }
+      }
+
+      const cardActiveEdges = this.recognizer.currentEdges || pattern.edges;
+      ctx.strokeStyle =
+        this.recognizer.falseConnectionFlash > 0.05
+          ? "#ff7b89"
+          : this.recognizer.isCelebrating
+            ? "#4ef2e4"
+            : "rgba(78, 242, 228, 0.62)";
       ctx.lineWidth = 1.6;
-      for (const [a, b] of pattern.edges) {
+      for (const [a, b] of cardActiveEdges) {
         const sa = pattern.stars[a];
         const sb = pattern.stars[b];
         if (!sa || !sb) continue;
@@ -1391,7 +1533,14 @@
       const barW = cardW - 24;
       ctx.fillStyle = "rgba(142, 169, 199, 0.2)";
       ctx.fillRect(barX, barY, barW, 5);
-      ctx.fillStyle = this.recognizer.inAlignmentZone ? "#4ef2e4" : "#46b8ff";
+      ctx.fillStyle =
+        this.recognizer.falseConnectionFlash > 0.05
+          ? "#ff7b89"
+          : this.recognizer.inAlignmentZone
+            ? "#4ef2e4"
+            : this.recognizer.nearMissZone
+              ? "#ffc978"
+              : "#46b8ff";
       ctx.fillRect(barX, barY, barW * (this.recognizer.alignmentPct / 100), 5);
 
       ctx.restore();
@@ -1636,6 +1785,8 @@
         zoom: this.zoom,
         difficultyLabel: this.levelConfig.difficultyLabel,
         puzzleNumber: rec ? Math.min(rec.totalCount, rec.activeIndex + 1) : 1,
+        stageIndex: rec ? rec.activeStageIndex + 1 : 1,
+        stageCount: rec ? rec.stageCount : 1,
         constellationsCompleted: rec ? rec.completedCount : 0,
         totalConstellations: rec ? rec.totalCount : 0,
         constellationName: pattern ? pattern.name : "",

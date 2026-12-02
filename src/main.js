@@ -64,6 +64,8 @@
         zoom,
         difficultyLabel,
         puzzleNumber,
+        stageIndex,
+        stageCount,
         constellationsCompleted,
         totalConstellations,
         constellationName,
@@ -99,11 +101,12 @@
           difficultyEl.className = `hud-difficulty is-${difficultyLabel.toLowerCase()}`;
         }
         if (puzzleEl) {
+          const stageSuffix = stageCount > 1 ? ` (S${stageIndex}/${stageCount})` : "";
           puzzleEl.textContent = levelCompleted
             ? "Portal: 100%"
             : portalActive
               ? `Portal: ${Math.round(portalCharge * 100)}%`
-              : `Puzzle: ${puzzleNumber}/${totalConstellations}`;
+              : `Puzzle: ${puzzleNumber}/${totalConstellations}${stageSuffix}`;
         }
         if (objectiveEl) {
           objectiveEl.textContent = `Cleared: ${constellationsCompleted}/${totalConstellations}`;

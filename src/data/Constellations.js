@@ -366,7 +366,7 @@
       {
         id: "supernova-prism",
         name: "Supernova Prism",
-        subtitle: "5-Node Eclipse Web",
+        subtitle: "Dual-Stage 5-Node Eclipse Web",
         initialOffset: -28 * DEG,
         eclipseOnEnter: true,
         stars: [
@@ -386,11 +386,36 @@
           [0, 2],
           [1, 4],
         ],
+        stages: [
+          {
+            label: "Outer Prism Sequence",
+            initialOffset: -28 * DEG,
+            eclipseOnEnter: true,
+            edges: [
+              [0, 1],
+              [1, 2],
+              [2, 3],
+              [3, 4],
+              [4, 0],
+            ],
+          },
+          {
+            label: "Core Chord Lock",
+            initialOffset: 116 * DEG,
+            surgeOnEnter: true,
+            toleranceScale: 0.9,
+            edges: [
+              [1, 3],
+              [0, 2],
+              [1, 4],
+            ],
+          },
+        ],
       },
       {
         id: "celestial-collapse-web",
         name: "Celestial Collapse",
-        subtitle: "5-Node Core Matrix",
+        subtitle: "Dual-Stage 5-Node Core Matrix",
         initialOffset: 164 * DEG,
         surgeOnEnter: true,
         eclipseOnEnter: true,
@@ -411,6 +436,33 @@
           [0, 2],
           [1, 3],
           [2, 4],
+        ],
+        stages: [
+          {
+            label: "Abyssal Lattice Ring",
+            initialOffset: 164 * DEG,
+            surgeOnEnter: true,
+            toleranceScale: 0.9,
+            edges: [
+              [0, 1],
+              [1, 2],
+              [2, 3],
+              [3, 4],
+              [4, 0],
+            ],
+          },
+          {
+            label: "Singularity Cross-Link",
+            initialOffset: -72 * DEG,
+            eclipseOnEnter: true,
+            surgeOnEnter: true,
+            toleranceScale: 0.86,
+            edges: [
+              [0, 2],
+              [1, 3],
+              [2, 4],
+            ],
+          },
         ],
       },
     ],

@@ -183,6 +183,16 @@
       this._playTone(480, 285, 0.42, 0.07, "triangle", 0.05);
     }
 
+    playStageLocked() {
+      this._playTone(520, 660, 0.16, 0.11, "triangle", 0);
+      this._playTone(780, 990, 0.22, 0.09, "sine", 0.08);
+    }
+
+    playMisaligned() {
+      this._playTone(170, 115, 0.16, 0.11, "sawtooth", 0);
+      this._playTone(130, 95, 0.14, 0.08, "triangle", 0.05);
+    }
+
     playPressureSurge() {
       this._playTone(130, 72, 0.45, 0.14, "sine", 0);
       this._playTone(210, 140, 0.38, 0.08, "triangle", 0.05);

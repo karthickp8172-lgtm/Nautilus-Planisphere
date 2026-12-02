@@ -11,8 +11,8 @@
   }
 
   /**
-   * Manages constellation pattern loading, star-wheel mask alignment detection,
-   * completion tracking, and transition between consecutive constellations.
+   * Manages single- and multi-stage constellation pattern loading, star-wheel mask
+   * alignment detection, false-alignment rejection feedback, and progression.
    */
   class ConstellationRecognizer {
     /**
@@ -27,11 +27,15 @@
       this.lockDuration = lockDuration;
 
       this.activeIndex = 0;
+      this.activeStageIndex = 0;
       this.completedCount = 0;
       this.lockCharge = 0;
       this.inAlignmentZone = false;
+      this.nearMissZone = false;
       this.alignmentPct = 0;
       this.lastDeltaRad = 0;
+      this.falseConnectionFlash = 0;
+
       this.isCelebrating = false;
       this.celebrationProgress = 0;
       this.celebrationDuration = 0.95;
@@ -50,12 +54,77 @@
       return this.patterns[this.activeIndex] || null;
     }
 
+    get stageCount() {
+      const pattern = this.currentPattern;
+      return pattern && Array.isArray(pattern.stages) && pattern.stages.length > 0
+        ? pattern.stages.length
+        : 1;
+    }
+
+    get currentStageConfig() {
+      const pattern = this.currentPattern;
+      if (!pattern) return null;
+      if (Array.isArray(pattern.stages) && pattern.stages.length > 0) {
+        return pattern.stages[this.activeStageIndex] || pattern.stages[0];
+      }
+      return pattern;
+    }
+
+    get currentOffset() {
+      const stage = this.currentStageConfig;
+      const pattern = this.currentPattern;
+      if (stage && typeof stage.initialOffset === "number") {
+        return stage.initialOffset;
+      }
+      return pattern ? pattern.initialOffset : 0;
+    }
+
+    get currentEdges() {
+      const stage = this.currentStageConfig;
+      const pattern = this.currentPattern;
+      if (stage && Array.isArray(stage.edges)) {
+        return stage.edges;
+      }
+      return pattern ? pattern.edges : [];
+    }
+
+    get completedStageEdges() {
+      const pattern = this.currentPattern;
+      if (!pattern || !Array.isArray(pattern.stages) || this.activeStageIndex <= 0) {
+        return [];
+      }
+      const edges = [];
+      for (let s = 0; s < this.activeStageIndex; s += 1) {
+        if (Array.isArray(pattern.stages[s].edges)) {
+          edges.push(...pattern.stages[s].edges);
+        }
+      }
+      return edges;
+    }
+
     /**
-     * Bearing at which the active star-wheel mask perfectly aligns with the target diagram.
+     * All edges across all stages of the current pattern (for diagram preview).
+     */
+    get allPatternEdges() {
+      const pattern = this.currentPattern;
+      if (!pattern) return [];
+      if (!Array.isArray(pattern.stages) || pattern.stages.length === 0) {
+        return pattern.edges || [];
+      }
+      const combined = [];
+      for (const st of pattern.stages) {
+        if (Array.isArray(st.edges)) {
+          combined.push(...st.edges);
+        }
+      }
+      return combined;
+    }
+
+    /**
+     * Bearing at which the active star-wheel mask aligns with the active stage.
      */
     get targetBearing() {
-      const pattern = this.currentPattern;
-      return pattern ? -pattern.initialOffset : 0;
+      return -this.currentOffset;
     }
 
     /**
@@ -64,22 +133,25 @@
     getMaskStars() {
       const pattern = this.currentPattern;
       if (!pattern) return [];
+      const offset = this.currentOffset;
       return pattern.stars.map((star, idx) => ({
         index: idx,
         glyph: star.glyph,
-        wheelAngle: star.angle + pattern.initialOffset,
+        wheelAngle: star.angle + offset,
         targetAngle: star.angle,
         ringFrac: star.ringFrac,
       }));
     }
 
     /**
-     * Updates constellation alignment recognition and celebration state.
+     * Updates constellation alignment recognition, multi-stage advancement, and mismatch detection.
      * @param {number} bearing Current wheel rotation in radians
      * @param {number} dt Frame delta seconds
      * @param {{ hazardActive?: boolean, quickPulse?: boolean }} [options]
      */
     update(bearing, dt, { hazardActive = false, quickPulse = false } = {}) {
+      this.falseConnectionFlash = Math.max(0, this.falseConnectionFlash - dt * 2.2);
+
       const pattern = this.currentPattern;
       if (!pattern || this.allCompleted) {
         return {
@@ -87,7 +159,10 @@
           absDeltaRad: 0,
           alignmentPct: 100,
           inAlignmentZone: false,
+          nearMissZone: false,
           enteredZone: false,
+          misalignedAttempt: false,
+          stageCompleted: false,
           patternCompleted: false,
           completedPattern: null,
           allCompleted: this.allCompleted,
@@ -111,8 +186,10 @@
           this.celebrationProgress = 0;
           if (this.activeIndex + 1 < this.patterns.length) {
             this.activeIndex += 1;
+            this.activeStageIndex = 0;
             this.lockCharge = 0;
             this.inAlignmentZone = false;
+            this.nearMissZone = false;
             this.transitionProgress = 0;
           } else {
             this.allCompleted = true;
@@ -123,17 +200,26 @@
           absDeltaRad: 0,
           alignmentPct: 100,
           inAlignmentZone: true,
+          nearMissZone: false,
           enteredZone: false,
+          misalignedAttempt: false,
+          stageCompleted: false,
           patternCompleted: false,
           completedPattern: null,
           allCompleted: this.allCompleted,
         };
       }
 
-      const scale = typeof pattern.toleranceScale === "number" ? pattern.toleranceScale : 1;
+      const stageCfg = this.currentStageConfig || pattern;
+      const scale =
+        typeof stageCfg.toleranceScale === "number"
+          ? stageCfg.toleranceScale
+          : typeof pattern.toleranceScale === "number"
+            ? pattern.toleranceScale
+            : 1;
       const effectiveToleranceRad = this.toleranceRad * scale;
 
-      const deltaRad = normalizeAngle(-pattern.initialOffset - bearing);
+      const deltaRad = normalizeAngle(-this.currentOffset - bearing);
       const absDeltaRad = Math.abs(deltaRad);
       this.lastDeltaRad = deltaRad;
 
@@ -146,8 +232,11 @@
 
       const wasInZone = this.inAlignmentZone;
       this.inAlignmentZone = absDeltaRad <= effectiveToleranceRad;
+      this.nearMissZone = !this.inAlignmentZone && absDeltaRad <= effectiveToleranceRad * 2.25;
       const enteredZone = this.inAlignmentZone && !wasInZone;
 
+      let misalignedAttempt = false;
+      let stageCompleted = false;
       let patternCompleted = false;
       let completedPattern = null;
 
@@ -159,15 +248,30 @@
         this.lockCharge = Math.min(1, this.lockCharge + (dt / this.lockDuration) * rateFactor);
 
         if (this.lockCharge >= 1) {
-          patternCompleted = true;
-          completedPattern = pattern;
-          this._matchedIds.add(pattern.id);
-          this.completedCount = this._matchedIds.size;
-          this.isCelebrating = true;
-          this.celebrationProgress = 0;
+          if (this.activeStageIndex + 1 < this.stageCount) {
+            // Advance to next stage within the same multi-stage constellation
+            stageCompleted = true;
+            this.activeStageIndex += 1;
+            this.lockCharge = 0;
+            this.inAlignmentZone = false;
+            this.nearMissZone = false;
+            this.transitionProgress = 0.25;
+          } else {
+            patternCompleted = true;
+            completedPattern = pattern;
+            this._matchedIds.add(pattern.id);
+            this.completedCount = this._matchedIds.size;
+            this.isCelebrating = true;
+            this.celebrationProgress = 0;
+          }
         }
       } else {
         this.lockCharge = Math.max(0, this.lockCharge - dt * 0.75);
+        // Reject misaligned quick-lock attempt with explicit visual/audio feedback
+        if (quickPulse) {
+          misalignedAttempt = true;
+          this.falseConnectionFlash = 1;
+        }
       }
 
       return {
@@ -175,7 +279,10 @@
         absDeltaRad,
         alignmentPct: this.alignmentPct,
         inAlignmentZone: this.inAlignmentZone,
+        nearMissZone: this.nearMissZone,
         enteredZone,
+        misalignedAttempt,
+        stageCompleted,
         patternCompleted,
         completedPattern,
         allCompleted: this.allCompleted,

@@ -98,8 +98,8 @@
       accent: "#60b8ff",
       accentSoft: "rgba(96, 184, 255, 0.22)",
       description:
-        "Six five-node cosmic constellation puzzles inside a dark-space abyssal rift with celestial eclipses, surges, and moving hazards.",
-      features: ["6 Five-Node Puzzles", "Hard Difficulty", "Celestial Hazards & Eclipses"],
+        "Six five-node cosmic constellation puzzles with multi-stage sequential locks, celestial eclipses, surges, and moving hazards.",
+      features: ["6 Multi-Stage 5-Node Puzzles", "Hard Difficulty", "Sequential Connections"],
       nodeCount: 5,
       ringCount: 3,
       interconnected: true,
