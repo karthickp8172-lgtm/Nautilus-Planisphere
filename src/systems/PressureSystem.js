@@ -198,7 +198,8 @@
           this.disturbanceTimer -= dt;
           if (this.disturbanceTimer <= 0) {
             this.disturbancePhase = "idle";
-            this._nextDisturbanceTimer = this._randomRange(11.5, 16.0);
+            this._nextDisturbanceTimer =
+              this.levelId >= 4 ? this._randomRange(9.5, 13.0) : this._randomRange(11.5, 16.0);
           }
         }
       }
@@ -216,7 +217,7 @@
       let rate = this.baseRate;
 
       if (this.surgePhase === "active") {
-        rate += this.levelId === 2 ? 2.75 : this.levelId === 3 ? 3.5 : 4.2;
+        rate += this.levelId === 2 ? 2.75 : this.levelId === 3 ? 3.5 : this.levelId === 4 ? 4.0 : 4.5;
       } else if (this.surgePhase === "relief" && !hazardActive) {
         rate = -2.2;
       }
@@ -226,7 +227,7 @@
       }
 
       if (hazardActive) {
-        rate += this.levelId === 2 ? 1.8 : this.levelId === 3 ? 3.2 : 4.5;
+        rate += this.levelId === 2 ? 1.8 : this.levelId === 3 ? 3.2 : this.levelId === 4 ? 4.0 : 4.5;
       } else if (inAlignmentZone && this.surgePhase !== "active") {
         rate = Math.min(rate * 0.35, -0.6);
       }

@@ -94,10 +94,16 @@
       if (!this.enabled) return;
 
       const isTrench = this.theme === "trench";
+      const isCelestial = this.theme === "celestial_abyss";
 
-      // Smooth depth gradient (blue-to-navy for abyss, darker navy-to-violet for trench)
+      // Smooth depth gradient (blue-to-navy abyss, dark navy-violet trench, or black-navy-blue-violet cosmic abyss)
       const depthGrad = ctx.createLinearGradient(0, 0, 0, viewport.height);
-      if (isTrench) {
+      if (isCelestial) {
+        depthGrad.addColorStop(0, "#020612");
+        depthGrad.addColorStop(0.35, "#061534");
+        depthGrad.addColorStop(0.7, "#0b0829");
+        depthGrad.addColorStop(1, "#010106");
+      } else if (isTrench) {
         depthGrad.addColorStop(0, "#081c3a");
         depthGrad.addColorStop(0.36, "#06112c");
         depthGrad.addColorStop(0.72, "#0a0a24");
@@ -111,7 +117,7 @@
       ctx.fillStyle = depthGrad;
       ctx.fillRect(0, 0, viewport.width, viewport.height);
 
-      // Subtle cyan / violet bioluminescent ambient glow
+      // Atmospheric bioluminescent / cosmic nebula glow
       if (this.bioluminescence) {
         const bioGlow = ctx.createRadialGradient(
           viewport.centerX - parallaxX * 0.4,
@@ -119,9 +125,13 @@
           16,
           viewport.centerX,
           viewport.centerY,
-          Math.max(viewport.width, viewport.height) * 0.56
+          Math.max(viewport.width, viewport.height) * 0.58
         );
-        if (isTrench) {
+        if (isCelestial) {
+          bioGlow.addColorStop(0, "rgba(96, 184, 255, 0.17)");
+          bioGlow.addColorStop(0.42, "rgba(128, 90, 255, 0.12)");
+          bioGlow.addColorStop(1, "rgba(1, 1, 6, 0)");
+        } else if (isTrench) {
           bioGlow.addColorStop(0, "rgba(139, 123, 255, 0.14)");
           bioGlow.addColorStop(0.45, "rgba(78, 242, 228, 0.08)");
           bioGlow.addColorStop(1, "rgba(2, 3, 11, 0)");
@@ -134,14 +144,18 @@
         ctx.fillRect(0, 0, viewport.width, viewport.height);
       }
 
-      // Soft underwater depth light shafts
+      // Soft underwater / cosmic depth light shafts
       ctx.save();
       for (const ray of this.rays) {
         const topX = ray.xFrac * viewport.width + Math.sin(ray.phase) * 26 - parallaxX * 0.2;
         const bottomX = topX + viewport.height * ray.tilt;
         const rayGrad = ctx.createLinearGradient(topX, 0, bottomX, viewport.height * 0.85);
-        const alpha = this.bioluminescence ? (isTrench ? 0.055 : 0.065) : 0.025;
-        if (isTrench) {
+        const alpha = this.bioluminescence ? (isCelestial ? 0.07 : isTrench ? 0.055 : 0.065) : 0.025;
+        if (isCelestial) {
+          rayGrad.addColorStop(0, `rgba(96, 184, 255, ${alpha})`);
+          rayGrad.addColorStop(0.5, `rgba(139, 123, 255, ${alpha * 0.6})`);
+          rayGrad.addColorStop(1, "rgba(1, 1, 6, 0)");
+        } else if (isTrench) {
           rayGrad.addColorStop(0, `rgba(139, 123, 255, ${alpha})`);
           rayGrad.addColorStop(0.55, `rgba(78, 242, 228, ${alpha * 0.55})`);
           rayGrad.addColorStop(1, "rgba(2, 3, 11, 0)");
@@ -209,11 +223,19 @@
       if (!this.enabled) return;
 
       const isTrench = this.theme === "trench";
-      const fogGrad = ctx.createLinearGradient(0, viewport.height * 0.54, 0, viewport.height);
-      fogGrad.addColorStop(0, isTrench ? "rgba(4, 5, 18, 0)" : "rgba(2, 10, 22, 0)");
-      fogGrad.addColorStop(1, isTrench ? "rgba(6, 4, 20, 0.72)" : "rgba(1, 6, 16, 0.56)");
+      const isCelestial = this.theme === "celestial_abyss";
+      const fogGrad = ctx.createLinearGradient(0, viewport.height * 0.52, 0, viewport.height);
+      fogGrad.addColorStop(0, "rgba(2, 4, 16, 0)");
+      fogGrad.addColorStop(
+        1,
+        isCelestial
+          ? "rgba(4, 3, 18, 0.78)"
+          : isTrench
+            ? "rgba(6, 4, 20, 0.72)"
+            : "rgba(1, 6, 16, 0.56)"
+      );
       ctx.fillStyle = fogGrad;
-      ctx.fillRect(0, viewport.height * 0.54, viewport.width, viewport.height * 0.46);
+      ctx.fillRect(0, viewport.height * 0.52, viewport.width, viewport.height * 0.48);
 
       const vignette = ctx.createRadialGradient(
         viewport.centerX,
@@ -223,8 +245,15 @@
         viewport.centerY,
         Math.max(viewport.width, viewport.height) * 0.78
       );
-      vignette.addColorStop(0, isTrench ? "rgba(4, 5, 18, 0)" : "rgba(2, 10, 22, 0)");
-      vignette.addColorStop(1, isTrench ? "rgba(3, 2, 14, 0.72)" : "rgba(1, 5, 14, 0.58)");
+      vignette.addColorStop(0, "rgba(2, 4, 16, 0)");
+      vignette.addColorStop(
+        1,
+        isCelestial
+          ? "rgba(1, 2, 12, 0.76)"
+          : isTrench
+            ? "rgba(3, 2, 14, 0.72)"
+            : "rgba(1, 5, 14, 0.58)"
+      );
       ctx.fillStyle = vignette;
       ctx.fillRect(0, 0, viewport.width, viewport.height);
     }
@@ -359,7 +388,11 @@
           viewport.centerY,
           Math.max(viewport.width, viewport.height) * 0.65
         );
-        if (this.theme === "trench") {
+        if (this.theme === "celestial_abyss") {
+          finaleGrad.addColorStop(0, `rgba(96, 184, 255, ${finaleIntensity * 0.26})`);
+          finaleGrad.addColorStop(0.42, `rgba(139, 123, 255, ${finaleIntensity * 0.22})`);
+          finaleGrad.addColorStop(1, "rgba(1, 1, 6, 0)");
+        } else if (this.theme === "trench") {
           finaleGrad.addColorStop(0, `rgba(78, 242, 228, ${finaleIntensity * 0.24})`);
           finaleGrad.addColorStop(0.42, `rgba(139, 123, 255, ${finaleIntensity * 0.2})`);
           finaleGrad.addColorStop(1, "rgba(2, 3, 11, 0)");
@@ -376,9 +409,11 @@
     _rebuildParticles() {
       const counts = DENSITY_MAP[this.density] || DENSITY_MAP.high;
       const tints =
-        this.theme === "trench"
-          ? ["#4ef2e4", "#9a86ff", "#c084fc", "#46b8ff"]
-          : ["#4ef2e4", "#46b8ff", "#8defff"];
+        this.theme === "celestial_abyss"
+          ? ["#60b8ff", "#4ef2e4", "#a78bfa", "#e0f2fe"]
+          : this.theme === "trench"
+            ? ["#4ef2e4", "#9a86ff", "#c084fc", "#46b8ff"]
+            : ["#4ef2e4", "#46b8ff", "#8defff"];
 
       this.motes = [];
       for (let i = 0; i < counts.motes; i += 1) {
