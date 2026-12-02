@@ -597,16 +597,18 @@
 
       // Portal activation surge leading to level completion
       if (this.portalActive) {
-        const portalDuration = cfg.hasPortalCore || cfg.id >= 2 ? 1.65 : 0.9;
+        const portalDuration = cfg.id === 4 ? 1.95 : cfg.hasPortalCore || cfg.id >= 2 ? 1.65 : 0.9;
         this.portalCharge = Math.min(1, this.portalCharge + dt / portalDuration);
-        if (Math.random() < dt * 18) {
+        if (Math.random() < dt * (cfg.id === 4 ? 24 : 18)) {
           const portalTint =
-            cfg.id === 4 && Math.random() > 0.45
-              ? "#60b8ff"
+            cfg.id === 4
+              ? Math.random() > 0.5
+                ? "#a78bfa"
+                : "#4ef2e4"
               : cfg.id === 3 && Math.random() > 0.45
                 ? "#8b7bff"
                 : "#4ef2e4";
-          this._spawnStarBurst(Math.random() * TWO_PI, 0.14 + Math.random() * 0.14, portalTint, 2);
+          this._spawnStarBurst(Math.random() * TWO_PI, 0.14 + Math.random() * 0.18, portalTint, 2);
         }
         if (this.portalCharge >= 1) {
           this._triggerLevelComplete();
@@ -667,22 +669,30 @@
       this._spawnStarBurst(
         ZENITH_ANGLE + Math.PI,
         0.22,
-        this.currentLevel === 4 ? "#60b8ff" : this.currentLevel === 3 ? "#8b7bff" : "#46b8ff",
+        this.currentLevel === 4 ? "#a78bfa" : this.currentLevel === 3 ? "#8b7bff" : "#46b8ff",
         18
       );
+      if (this.currentLevel === 4) {
+        this._spawnStarBurst(ZENITH_ANGLE + Math.PI * 0.5, 0.44, "#4ef2e4", 16);
+        this._spawnStarBurst(ZENITH_ANGLE - Math.PI * 0.5, 0.62, "#8b7bff", 16);
+      }
       this.successBanner = {
-        title: this.levelConfig.hasPortalCore
-          ? "FINAL SKY PORTAL OPENING"
-          : this.currentLevel === 4
-            ? "CELESTIAL RIFT PORTAL OPENING"
-            : this.currentLevel === 3
-              ? "TRENCH LABYRINTH PORTAL OPENING"
-              : this.currentLevel === 2
-                ? "CRUSHING DEPTHS PORTAL OPENING"
-                : "SECTOR PORTAL ACTIVATED",
-        subtitle: `All ${this.recognizer ? this.recognizer.totalCount : ""} Constellations Recognized`,
+        title:
+          this.currentLevel === 4
+            ? "CELESTIAL COLLAPSE PORTAL OPEN"
+            : this.levelConfig.hasPortalCore
+              ? "FINAL SKY PORTAL OPENING"
+              : this.currentLevel === 3
+                ? "TRENCH LABYRINTH PORTAL OPENING"
+                : this.currentLevel === 2
+                  ? "CRUSHING DEPTHS PORTAL OPENING"
+                  : "SECTOR PORTAL ACTIVATED",
+        subtitle:
+          this.currentLevel === 4
+            ? `All ${this.recognizer ? this.recognizer.totalCount : ""} Five-Node Constellations Aligned — Level 05 Unlocked`
+            : `All ${this.recognizer ? this.recognizer.totalCount : ""} Constellations Recognized`,
         life: 0,
-        maxLife: 2.0,
+        maxLife: 2.2,
       };
 
       if (this.soundCue) {
@@ -1373,15 +1383,24 @@
         ctx.rotate(-elapsed * 1.9);
         ctx.strokeStyle =
           this.currentLevel === 4
-            ? `rgba(96, 184, 255, ${0.45 + charge * 0.52})`
+            ? `rgba(167, 139, 250, ${0.5 + charge * 0.48})`
             : this.currentLevel === 3
               ? `rgba(139, 123, 255, ${0.45 + charge * 0.5})`
               : `rgba(244, 201, 107, ${0.35 + charge * 0.55})`;
-        ctx.lineWidth = 2.2;
+        ctx.lineWidth = this.currentLevel === 4 ? 2.6 : 2.2;
         ctx.setLineDash([8, 6]);
         ctx.beginPath();
         ctx.arc(0, 0, portalR * (activeScale + 0.35), 0, TWO_PI);
         ctx.stroke();
+        if (this.currentLevel === 4) {
+          ctx.rotate(elapsed * 3.1);
+          ctx.strokeStyle = `rgba(78, 242, 228, ${0.42 + charge * 0.5})`;
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([4, 8]);
+          ctx.beginPath();
+          ctx.arc(0, 0, portalR * (activeScale + 0.62), 0, TWO_PI);
+          ctx.stroke();
+        }
         ctx.restore();
 
         // Rotating inner portal spokes

@@ -129,8 +129,10 @@
           Math.max(viewport.width, viewport.height) * 0.58
         );
         if (isCelestial) {
-          bioGlow.addColorStop(0, "rgba(96, 184, 255, 0.17)");
-          bioGlow.addColorStop(0.42, "rgba(128, 90, 255, 0.12)");
+          const celPulse = 0.85 + 0.15 * Math.sin(this._waveTime * 1.3);
+          bioGlow.addColorStop(0, `rgba(78, 242, 228, ${0.19 * celPulse})`);
+          bioGlow.addColorStop(0.38, `rgba(139, 123, 255, ${0.16 * celPulse})`);
+          bioGlow.addColorStop(0.7, "rgba(96, 184, 255, 0.08)");
           bioGlow.addColorStop(1, "rgba(1, 1, 6, 0)");
         } else if (isTrench) {
           bioGlow.addColorStop(0, "rgba(139, 123, 255, 0.14)");
@@ -312,17 +314,33 @@
         ctx.fillRect(0, 0, viewport.width, viewport.height);
       }
 
-      // Glowing radial celestial energy waves during disturbances / surges in cosmic abyss
-      const energyWaveAmp = Math.max(disturbanceIntensity, surgeIntensity * 0.8);
-      if (this.enabled && this.theme === "celestial_abyss" && energyWaveAmp > 0.08) {
+      // Animated outer cosmic rift filaments in celestial abyss (preserves puzzle center clarity)
+      if (isCelestial && this.bioluminescence) {
         ctx.save();
-        const maxR = Math.min(viewport.width, viewport.height) * 0.48;
-        for (let w = 0; w < 2; w += 1) {
-          const progress = (this._waveTime * 0.48 + w * 0.5) % 1;
-          const ringR = maxR * (0.28 + progress * 0.82);
-          ctx.globalAlpha = energyWaveAmp * (1 - progress) * 0.42;
-          ctx.strokeStyle = w === 0 ? "#60b8ff" : "#a78bfa";
-          ctx.lineWidth = 2.2 - progress;
+        const outerR = Math.min(viewport.width, viewport.height) * 0.46;
+        for (let a = 0; a < 3; a += 1) {
+          const rot = this._waveTime * (a % 2 === 0 ? 0.18 : -0.14) + a * 2.1;
+          ctx.strokeStyle = a % 2 === 0 ? "rgba(139, 123, 255, 0.13)" : "rgba(78, 242, 228, 0.11)";
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(viewport.centerX, viewport.centerY, outerR + a * 18, rot, rot + 1.35);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // Glowing radial celestial energy waves during disturbances / surges / finale in cosmic abyss
+      const energyWaveAmp = Math.max(disturbanceIntensity, surgeIntensity * 0.8, finaleIntensity);
+      if (this.enabled && this.theme === "celestial_abyss" && energyWaveAmp > 0.06) {
+        ctx.save();
+        const maxR = Math.min(viewport.width, viewport.height) * 0.52;
+        const waveCount = finaleIntensity > 0.05 ? 3 : 2;
+        for (let w = 0; w < waveCount; w += 1) {
+          const progress = (this._waveTime * 0.54 + w * (1 / waveCount)) % 1;
+          const ringR = maxR * (0.24 + progress * 0.86);
+          ctx.globalAlpha = energyWaveAmp * (1 - progress) * (finaleIntensity > 0.05 ? 0.56 : 0.44);
+          ctx.strokeStyle = w % 2 === 0 ? "#4ef2e4" : "#a78bfa";
+          ctx.lineWidth = 2.4 - progress;
           ctx.beginPath();
           ctx.arc(viewport.centerX, viewport.centerY, ringR, 0, TWO_PI);
           ctx.stroke();

@@ -218,19 +218,21 @@
       if (type === "won") {
         if (this.outcomeEyebrow) {
           this.outcomeEyebrow.textContent =
-            cfg.id === 2 || cfg.id === 3
+            cfg.id >= 2 && cfg.id <= 4
               ? `${cfg.sectorName} // FINALE COMPLETE`
               : `${cfg.code} // CALIBRATION COMPLETE`;
         }
         if (this.outcomeTitle) {
           this.outcomeTitle.textContent =
             cfg.id === 5
-              ? "Final Sky Portal Activated"
-              : cfg.id === 3
-                ? "LEVEL 03 COMPLETED"
-                : cfg.id === 2
-                  ? "LEVEL 02 COMPLETED"
-                  : `${cfg.title} Cleared`;
+              ? "Final Portal Activated"
+              : cfg.id === 4
+                ? "LEVEL 04 COMPLETED"
+                : cfg.id === 3
+                  ? "LEVEL 03 COMPLETED"
+                  : cfg.id === 2
+                    ? "LEVEL 02 COMPLETED"
+                    : `${cfg.title} Cleared`;
         }
         if (this.outcomeDesc) {
           if (newlyUnlocked) {
@@ -239,12 +241,17 @@
               this.outcomeDesc.textContent = `All five 3-node constellations aligned and the Crushing Depths portal is open. ${nextCfg.code} – ${nextCfg.title} is now unlocked!`;
             } else if (cfg.id === 3) {
               this.outcomeDesc.textContent = `All seven 4-node trench constellations aligned and the Trench Labyrinth portal is open. ${nextCfg.code} – ${nextCfg.title} is now unlocked!`;
+            } else if (cfg.id === 4) {
+              this.outcomeDesc.textContent = `All seven 5-node celestial collapse constellations aligned and the Final Portal gateway is open. ${nextCfg.code} – ${nextCfg.title} is now unlocked!`;
             } else {
               this.outcomeDesc.textContent = `${nextCfg.code}: ${nextCfg.title} is now unlocked in Level Selection.`;
             }
           } else if (cfg.id === 5) {
             this.outcomeDesc.textContent =
-              "All five abyssal planisphere sectors calibrated and the Final Sky Portal is open.";
+              "All five abyssal planisphere sectors calibrated and the Final Portal is open.";
+          } else if (cfg.id === 4) {
+            this.outcomeDesc.textContent =
+              "Celestial Collapse portal activated and Level 05 – The Final Portal remains unlocked.";
           } else if (cfg.id === 3) {
             this.outcomeDesc.textContent =
               "Trench Labyrinth portal activated and Level 04 – Celestial Collapse remains unlocked.";
