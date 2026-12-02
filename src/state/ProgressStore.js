@@ -44,6 +44,32 @@
     }
 
     /**
+     * Returns cumulative puzzles cleared across all recorded levels plus derived expedition achievements.
+     */
+    getTotalPuzzlesCompleted() {
+      let total = 0;
+      for (const key of Object.keys(this._state.levelStats)) {
+        const entry = this._state.levelStats[key];
+        if (entry && typeof entry.constellationsCompleted === "number") {
+          total += entry.constellationsCompleted;
+        }
+      }
+      return total;
+    }
+
+    getAchievements() {
+      const done = new Set(this._state.completedLevels);
+      const list = [
+        { id: "lvl-1", title: "Abyssal Navigator", unlocked: done.has(1) },
+        { id: "lvl-2", title: "Pressure Veteran", unlocked: done.has(2) },
+        { id: "lvl-3", title: "Trench Pathfinder", unlocked: done.has(3) },
+        { id: "lvl-4", title: "Celestial Conqueror", unlocked: done.has(4) },
+        { id: "lvl-5", title: "Portal Sovereign", unlocked: done.has(5) },
+      ];
+      return list;
+    }
+
+    /**
      * Marks a level completed, records completion stats, and unlocks the next level (up to Level 5).
      * @param {number} levelId
      * @param {object} [stats]
@@ -60,16 +86,31 @@
         const key = String(id);
         const prev = this._state.levelStats[key];
         const elapsed = typeof stats.elapsed === "number" ? stats.elapsed : null;
+        const score = typeof stats.survivalScore === "number" ? Math.round(stats.survivalScore) : null;
         this._state.levelStats[key] = {
-          constellationsCompleted: Number(stats.constellationsCompleted || 0),
+          constellationsCompleted: Math.max(
+            prev ? Number(prev.constellationsCompleted || 0) : 0,
+            Number(stats.constellationsCompleted || 0)
+          ),
           totalConstellations: Number(stats.totalConstellations || 0),
           peakPressure: Math.round(Number(stats.peakPressure || 0)),
-          maxDepthMeters: Math.round(Number(stats.maxDepthMeters || 0)),
+          maxDepthMeters: Math.max(
+            prev ? Number(prev.maxDepthMeters || 0) : 0,
+            Math.round(Number(stats.maxDepthMeters || 0))
+          ),
           surgesSurvived: Number(stats.surgesSurvived || 0),
           bestTimeSec:
             prev && typeof prev.bestTimeSec === "number" && elapsed !== null
               ? Math.min(prev.bestTimeSec, elapsed)
               : elapsed,
+          bestScore:
+            score !== null
+              ? prev && typeof prev.bestScore === "number"
+                ? Math.max(prev.bestScore, score)
+                : score
+              : prev && typeof prev.bestScore === "number"
+                ? prev.bestScore
+                : null,
         };
       }
 

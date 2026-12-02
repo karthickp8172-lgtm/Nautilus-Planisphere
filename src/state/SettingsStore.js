@@ -208,6 +208,13 @@
       this._playTone(554.37, 880, 0.22, 0.09, "triangle", 0.08);
     }
 
+    playFinalVictory() {
+      const fanfare = [293.66, 369.99, 440, 587.33, 739.99, 880];
+      fanfare.forEach((hz, idx) => {
+        this._playTone(hz, hz * 1.02, 0.42, 0.12, idx % 2 === 0 ? "triangle" : "sine", idx * 0.075);
+      });
+    }
+
     /**
      * @param {number} startHz
      * @param {number} endHz

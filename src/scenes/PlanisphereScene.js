@@ -78,6 +78,7 @@
       this.levelElapsed = 0;
       this.portalActive = false;
       this.portalCharge = 0;
+      this._completionTriggered = false;
       this.inHazardAlert = false;
       this.flashAlpha = 0;
       this._hazardBuzzCooldown = 0;
@@ -160,6 +161,7 @@
       this.levelElapsed = 0;
       this.portalActive = false;
       this.portalCharge = 0;
+      this._completionTriggered = false;
       this.inHazardAlert = false;
       this.flashAlpha = 0;
       this._hazardBuzzCooldown = 0;
@@ -656,14 +658,17 @@
 
       // Portal activation surge leading to level completion
       if (this.portalActive) {
-        const portalDuration = cfg.id === 4 ? 1.95 : cfg.hasPortalCore || cfg.id >= 2 ? 1.65 : 0.9;
+        const portalDuration =
+          cfg.id === 5 ? 2.45 : cfg.id === 4 ? 1.95 : cfg.hasPortalCore || cfg.id >= 2 ? 1.65 : 0.9;
         this.portalCharge = Math.min(1, this.portalCharge + dt / portalDuration);
-        if (Math.random() < dt * (cfg.id >= 4 ? 24 : 18)) {
+        if (Math.random() < dt * (cfg.id === 5 ? 30 : cfg.id >= 4 ? 24 : 18)) {
           const portalTint =
             cfg.id === 5
-              ? Math.random() > 0.45
-                ? "#c084fc"
-                : "#4ef2e4"
+              ? Math.random() > 0.66
+                ? "#f4c96b"
+                : Math.random() > 0.45
+                  ? "#c084fc"
+                  : "#4ef2e4"
               : cfg.id === 4
                 ? Math.random() > 0.5
                   ? "#a78bfa"
@@ -671,7 +676,12 @@
                 : cfg.id === 3 && Math.random() > 0.45
                   ? "#8b7bff"
                   : "#4ef2e4";
-          this._spawnStarBurst(Math.random() * TWO_PI, 0.14 + Math.random() * 0.18, portalTint, 2);
+          this._spawnStarBurst(
+            Math.random() * TWO_PI,
+            cfg.id === 5 ? 0.14 + Math.random() * 0.48 : 0.14 + Math.random() * 0.18,
+            portalTint,
+            cfg.id === 5 ? 3 : 2
+          );
         }
         if (this.portalCharge >= 1) {
           this._triggerLevelComplete();
@@ -752,38 +762,47 @@
     }
 
     _activatePortal() {
+      if (this.portalActive || this._completionTriggered) return;
       this.portalActive = true;
       this.portalCharge = 0;
-      this.flashAlpha = 0.38;
+      this.flashAlpha = 0.42;
 
       this._spawnStarBurst(ZENITH_ANGLE, 0, "#4ef2e4", 28);
       this._spawnStarBurst(
         ZENITH_ANGLE + Math.PI,
         0.22,
-        this.currentLevel === 4 ? "#a78bfa" : this.currentLevel === 3 ? "#8b7bff" : "#46b8ff",
+        this.currentLevel === 5 ? "#c084fc" : this.currentLevel === 4 ? "#a78bfa" : this.currentLevel === 3 ? "#8b7bff" : "#46b8ff",
         18
       );
-      if (this.currentLevel === 4) {
+      if (this.currentLevel >= 4) {
         this._spawnStarBurst(ZENITH_ANGLE + Math.PI * 0.5, 0.44, "#4ef2e4", 16);
-        this._spawnStarBurst(ZENITH_ANGLE - Math.PI * 0.5, 0.62, "#8b7bff", 16);
+        this._spawnStarBurst(ZENITH_ANGLE - Math.PI * 0.5, 0.62, "#c084fc", 16);
+      }
+      if (this.currentLevel === 5) {
+        this._spawnStarBurst(0, 0.78, "#f4c96b", 18);
+        this._spawnStarBurst(Math.PI, 0.78, "#38bdf8", 18);
       }
       this.successBanner = {
         title:
-          this.currentLevel === 4
-            ? "CELESTIAL COLLAPSE PORTAL OPEN"
-            : this.levelConfig.hasPortalCore
-              ? "FINAL SKY PORTAL OPENING"
-              : this.currentLevel === 3
-                ? "TRENCH LABYRINTH PORTAL OPENING"
-                : this.currentLevel === 2
-                  ? "CRUSHING DEPTHS PORTAL OPENING"
-                  : "SECTOR PORTAL ACTIVATED",
+          this.currentLevel === 5
+            ? "THE FINAL PORTAL AWAKENS"
+            : this.currentLevel === 4
+              ? "CELESTIAL COLLAPSE PORTAL OPEN"
+              : this.levelConfig.hasPortalCore
+                ? "FINAL SKY PORTAL OPENING"
+                : this.currentLevel === 3
+                  ? "TRENCH LABYRINTH PORTAL OPENING"
+                  : this.currentLevel === 2
+                    ? "CRUSHING DEPTHS PORTAL OPENING"
+                    : "SECTOR PORTAL ACTIVATED",
         subtitle:
-          this.currentLevel === 4
-            ? `All ${this.recognizer ? this.recognizer.totalCount : ""} Five-Node Constellations Aligned — Level 05 Unlocked`
-            : `All ${this.recognizer ? this.recognizer.totalCount : ""} Constellations Recognized`,
+          this.currentLevel === 5
+            ? `All ${this.recognizer ? this.recognizer.totalCount : ""} Final Portal Challenges Completed`
+            : this.currentLevel === 4
+              ? `All ${this.recognizer ? this.recognizer.totalCount : ""} Five-Node Constellations Aligned — Level 05 Unlocked`
+              : `All ${this.recognizer ? this.recognizer.totalCount : ""} Constellations Recognized`,
         life: 0,
-        maxLife: 2.2,
+        maxLife: this.currentLevel === 5 ? 2.5 : 2.2,
       };
 
       if (this.soundCue) {
@@ -859,8 +878,10 @@
     }
 
     _triggerLevelComplete() {
-      // Prevent accidental completion if required constellation puzzles are incomplete
+      // Ensure portal completion sequence triggers only once and only when all puzzles are solved
       if (
+        this._completionTriggered ||
+        this.outcome === "won" ||
         !this.recognizer ||
         !this.recognizer.allCompleted ||
         this.recognizer.completedCount < this.recognizer.totalCount
@@ -868,11 +889,16 @@
         return;
       }
 
+      this._completionTriggered = true;
       this.outcome = "won";
       this.challengeStatusText = "All Cleared";
       this._emitMetrics();
       if (this.soundCue) {
-        this.soundCue.playLevelWon();
+        if (this.currentLevel === 5) {
+          this.soundCue.playFinalVictory();
+        } else {
+          this.soundCue.playLevelWon();
+        }
       }
       if (this.onLevelComplete) {
         this.onLevelComplete({

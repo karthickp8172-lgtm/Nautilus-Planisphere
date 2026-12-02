@@ -247,7 +247,7 @@
         <div class="sci-panel">
           <header class="sci-panel__header">
             <div>
-              <span class="sci-panel__eyebrow">EXPEDITION ARCHIVE</span>
+              <span class="sci-panel__eyebrow">NAUTILUS PLANISPHERE // EXPEDITION ARCHIVE</span>
               <h2 class="sci-panel__title">Credits</h2>
             </div>
             <button class="sci-btn sci-btn--compact" type="button" data-action="back">
@@ -257,22 +257,29 @@
 
           <div class="credits-grid">
             <div class="info-card">
-              <h3>Project Direction</h3>
-              <p>Nautilus Planisphere Expedition Team</p>
+              <h3>Nautilus Planisphere</h3>
+              <p>Developed by the Nautilus Planisphere Expedition Team</p>
             </div>
             <div class="info-card">
               <h3>Canvas Engine &amp; Loop</h3>
-              <p>Custom HiDPI 2D Renderer, SceneManager &amp; InputManager (Phase 01 Core)</p>
+              <p>Custom HiDPI 2D Renderer, SceneManager &amp; InputManager</p>
             </div>
             <div class="info-card">
               <h3>Abyssal Interface &amp; FX</h3>
-              <p>Bioluminescent Particle Backdrop, Caustic Shaders &amp; Sci-Fi HUD (Phase 02)</p>
+              <p>Bioluminescent Particle Backdrop, Atmospheric Depth Fog &amp; Sci-Fi HUD</p>
             </div>
             <div class="info-card">
-              <h3>Telemetry &amp; Audio</h3>
-              <p>Procedural Web Audio Sonar Synthesis &amp; Persistent Settings Store</p>
+              <h3>Systems, Telemetry &amp; Audio</h3>
+              <p>Multi-Stage Constellation Recognizer, Dynamic Pressure System, Progress Store &amp; Web Audio Sonar Synthesis</p>
             </div>
           </div>
+
+          <footer class="sci-panel__footer sci-panel__footer--between">
+            <span class="sci-panel__note">Thank you for playing Nautilus Planisphere.</span>
+            <button class="sci-btn sci-btn--primary sci-btn--compact" type="button" data-action="back">
+              <span class="sci-btn__label">Return to Main Menu</span>
+            </button>
+          </footer>
         </div>
       </section>
     </main>
@@ -283,9 +290,13 @@
         <h2 id="outcome-title" class="outcome-card__title">Abyssal Initiation Cleared</h2>
         <p id="outcome-desc" class="outcome-card__desc"></p>
         <div id="outcome-stats" class="outcome-stats is-hidden" aria-live="polite"></div>
+        <div id="outcome-achievements" class="outcome-achievements is-hidden" aria-live="polite"></div>
         <div class="outcome-actions">
           <button id="outcome-next-btn" class="sci-btn sci-btn--primary" type="button">
             <span class="sci-btn__label">Next Level</span>
+          </button>
+          <button id="outcome-credits-btn" class="sci-btn sci-btn--primary is-hidden" type="button">
+            <span class="sci-btn__label">View Credits</span>
           </button>
           <button id="outcome-retry-btn" class="sci-btn" type="button">
             <span class="sci-btn__label">Replay Level</span>

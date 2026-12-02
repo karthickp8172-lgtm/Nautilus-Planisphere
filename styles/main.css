@@ -940,6 +940,36 @@ body {
   color: var(--aqua);
 }
 
+.outcome-card.outcome-card--victory {
+  border-color: rgba(192, 132, 252, 0.58);
+  box-shadow: 0 24px 72px rgba(0, 0, 0, 0.8), 0 0 42px rgba(192, 132, 252, 0.25);
+}
+
+.outcome-achievements {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.achievement-pill {
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  border: 1px solid rgba(192, 132, 252, 0.55);
+  background: rgba(59, 18, 96, 0.45);
+  color: #f0abfc;
+}
+
+.achievement-pill.is-locked {
+  opacity: 0.42;
+  border-color: rgba(142, 169, 199, 0.25);
+  background: rgba(8, 24, 44, 0.5);
+  color: var(--text-muted);
+}
+
 .outcome-actions {
   display: flex;
   flex-direction: column;

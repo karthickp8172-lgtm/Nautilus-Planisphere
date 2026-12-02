@@ -48,11 +48,14 @@
       this.resetProgressBtn = document.getElementById("levels-reset-btn");
 
       this.outcomeOverlay = document.getElementById("game-outcome-overlay");
+      this.outcomeCard = this.outcomeOverlay ? this.outcomeOverlay.querySelector(".outcome-card") : null;
       this.outcomeEyebrow = document.getElementById("outcome-eyebrow");
       this.outcomeTitle = document.getElementById("outcome-title");
       this.outcomeDesc = document.getElementById("outcome-desc");
       this.outcomeStats = document.getElementById("outcome-stats");
+      this.outcomeAchievements = document.getElementById("outcome-achievements");
       this.outcomeNextBtn = document.getElementById("outcome-next-btn");
+      this.outcomeCreditsBtn = document.getElementById("outcome-credits-btn");
       this.outcomeRetryBtn = document.getElementById("outcome-retry-btn");
       this.outcomeLevelsBtn = document.getElementById("outcome-levels-btn");
       this.outcomeMenuBtn = document.getElementById("outcome-menu-btn");
@@ -215,17 +218,23 @@
       const cfg = Nautilus.getLevelConfig(level);
       this._activeLevel = cfg.id;
 
+      if (this.outcomeCard) {
+        this.outcomeCard.classList.toggle("outcome-card--victory", type === "won" && cfg.id === 5);
+      }
+
       if (type === "won") {
         if (this.outcomeEyebrow) {
           this.outcomeEyebrow.textContent =
-            cfg.id >= 2 && cfg.id <= 4
-              ? `${cfg.sectorName} // FINALE COMPLETE`
-              : `${cfg.code} // CALIBRATION COMPLETE`;
+            cfg.id === 5
+              ? `${cfg.sectorName} // EXPEDITION COMPLETE`
+              : cfg.id >= 2 && cfg.id <= 4
+                ? `${cfg.sectorName} // FINALE COMPLETE`
+                : `${cfg.code} // CALIBRATION COMPLETE`;
         }
         if (this.outcomeTitle) {
           this.outcomeTitle.textContent =
             cfg.id === 5
-              ? "Final Portal Activated"
+              ? "THE FINAL PORTAL ACTIVATED"
               : cfg.id === 4
                 ? "LEVEL 04 COMPLETED"
                 : cfg.id === 3
@@ -248,7 +257,7 @@
             }
           } else if (cfg.id === 5) {
             this.outcomeDesc.textContent =
-              "All five abyssal planisphere sectors calibrated and the Final Portal is open.";
+              "All seven six-node Final Portal challenges conquered! The Nautilus Planisphere expedition is complete and the abyssal sanctuary lies open.";
           } else if (cfg.id === 4) {
             this.outcomeDesc.textContent =
               "Celestial Collapse portal activated and Level 05 – The Final Portal remains unlocked.";
@@ -263,14 +272,20 @@
               "Sector calibration verified. Proceed to the next trench or replay for mastery.";
           }
         }
-        this._renderOutcomeStats(cfg, stats);
+        this._renderOutcomeStats(cfg, stats, cfg.id === 5);
+        this._renderOutcomeAchievements(cfg.id === 5);
         if (this.outcomeNextBtn) {
           const hasNext = cfg.id < Nautilus.LEVELS.length && this.progressStore.isUnlocked(cfg.id + 1);
           this.outcomeNextBtn.classList.toggle("is-hidden", !hasNext);
         }
+        if (this.outcomeCreditsBtn) {
+          this.outcomeCreditsBtn.classList.toggle("is-hidden", cfg.id !== 5);
+        }
         if (this.outcomeRetryBtn) {
           const label = this.outcomeRetryBtn.querySelector(".sci-btn__label");
-          if (label) label.textContent = "Replay Level";
+          if (label) {
+            label.textContent = cfg.id === 5 ? "Restart Final Challenge" : "Replay Level";
+          }
         }
       } else {
         if (this.outcomeEyebrow) {
@@ -288,13 +303,20 @@
             reason || "Abyssal pressure exceeded hull limits before all nodes locked.";
         }
         if (cfg.isSurvivalChallenge && stats) {
-          this._renderOutcomeStats(cfg, stats);
+          this._renderOutcomeStats(cfg, stats, false);
         } else if (this.outcomeStats) {
           this.outcomeStats.classList.add("is-hidden");
           this.outcomeStats.innerHTML = "";
         }
+        if (this.outcomeAchievements) {
+          this.outcomeAchievements.classList.add("is-hidden");
+          this.outcomeAchievements.innerHTML = "";
+        }
         if (this.outcomeNextBtn) {
           this.outcomeNextBtn.classList.add("is-hidden");
+        }
+        if (this.outcomeCreditsBtn) {
+          this.outcomeCreditsBtn.classList.add("is-hidden");
         }
         if (this.outcomeRetryBtn) {
           const label = this.outcomeRetryBtn.querySelector(".sci-btn__label");
@@ -306,7 +328,7 @@
       this.outcomeOverlay.setAttribute("aria-hidden", "false");
     }
 
-    _renderOutcomeStats(cfg, stats) {
+    _renderOutcomeStats(cfg, stats, includeExpeditionTotals = false) {
       if (!this.outcomeStats) return;
       if (!stats) {
         this.outcomeStats.classList.add("is-hidden");
@@ -317,8 +339,19 @@
       const items = [];
       if (cfg.isSurvivalChallenge && typeof stats.survivalScore === "number") {
         items.push({
-          label: "Survival Score",
+          label: includeExpeditionTotals ? "Final Score" : "Survival Score",
           value: Number(stats.survivalScore || 0).toLocaleString(),
+        });
+      }
+      if (includeExpeditionTotals && this.progressStore) {
+        const progState = this.progressStore.getState();
+        items.push({
+          label: "Completed Levels",
+          value: `${progState.completedLevels.length} / ${Nautilus.LEVELS.length}`,
+        });
+        items.push({
+          label: "Total Puzzles Cleared",
+          value: String(this.progressStore.getTotalPuzzlesCompleted()),
         });
       }
       items.push({
@@ -367,6 +400,26 @@
         )
         .join("");
       this.outcomeStats.classList.remove("is-hidden");
+    }
+
+    _renderOutcomeAchievements(showAchievements) {
+      if (!this.outcomeAchievements) return;
+      if (!showAchievements || !this.progressStore) {
+        this.outcomeAchievements.classList.add("is-hidden");
+        this.outcomeAchievements.innerHTML = "";
+        return;
+      }
+
+      const list = this.progressStore.getAchievements();
+      this.outcomeAchievements.innerHTML = list
+        .map(
+          (ach) => `
+          <span class="achievement-pill ${ach.unlocked ? "" : "is-locked"}">
+            ${ach.unlocked ? "★" : "○"} ${ach.title}
+          </span>`
+        )
+        .join("");
+      this.outcomeAchievements.classList.remove("is-hidden");
     }
 
     hideOutcome() {
@@ -427,6 +480,11 @@
       if (this.outcomeNextBtn) {
         this.outcomeNextBtn.addEventListener("click", () => {
           this.launchLevel(this._activeLevel + 1);
+        });
+      }
+      if (this.outcomeCreditsBtn) {
+        this.outcomeCreditsBtn.addEventListener("click", () => {
+          this.openMenu("credits");
         });
       }
       if (this.outcomeRetryBtn) {
