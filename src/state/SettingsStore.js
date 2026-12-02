@@ -169,6 +169,15 @@
       this._playTone(392, 330, 0.16, 0.09, "triangle", 0.2);
     }
 
+    playPressureElevated() {
+      this._playTone(460, 410, 0.14, 0.08, "sine", 0);
+    }
+
+    playTrenchDisturbance() {
+      this._playTone(115, 68, 0.42, 0.12, "triangle", 0);
+      this._playTone(165, 110, 0.34, 0.07, "sine", 0.06);
+    }
+
     playPressureSurge() {
       this._playTone(130, 72, 0.45, 0.14, "sine", 0);
       this._playTone(210, 140, 0.38, 0.08, "triangle", 0.05);

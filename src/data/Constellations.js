@@ -185,10 +185,30 @@
         ],
       },
       {
+        id: "tidal-crossbow",
+        name: "Tidal Crossbow",
+        subtitle: "4-Node Asymmetric Bow",
+        initialOffset: -104 * DEG,
+        stars: [
+          { glyph: "α", angle: -90 * DEG, ringFrac: 0.8 },
+          { glyph: "β", angle: 12 * DEG, ringFrac: 0.62 },
+          { glyph: "γ", angle: 90 * DEG, ringFrac: 0.44 },
+          { glyph: "δ", angle: 168 * DEG, ringFrac: 0.62 },
+        ],
+        edges: [
+          [0, 1],
+          [1, 3],
+          [3, 0],
+          [0, 2],
+          [1, 2],
+          [3, 2],
+        ],
+      },
+      {
         id: "violet-nexus",
         name: "Violet Nexus",
         subtitle: "4-Node Trench Seal",
-        initialOffset: -164 * DEG,
+        initialOffset: 168 * DEG,
         surgeOnEnter: true,
         stars: [
           { glyph: "α", angle: -110 * DEG, ringFrac: 0.8 },

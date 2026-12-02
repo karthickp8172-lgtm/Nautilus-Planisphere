@@ -49,12 +49,14 @@
     /**
      * @param {number} dt
      * @param {number} [surgeIntensity=0]
+     * @param {number} [disturbanceIntensity=0]
      */
-    update(dt, surgeIntensity = 0) {
+    update(dt, surgeIntensity = 0, disturbanceIntensity = 0) {
       if (!this.enabled) return;
 
-      this._waveTime += dt * (1 + surgeIntensity * 1.6);
-      const speedBoost = 1 + surgeIntensity * 1.35;
+      const activity = Math.max(surgeIntensity, disturbanceIntensity * 0.9);
+      this._waveTime += dt * (1 + activity * 1.65);
+      const speedBoost = 1 + activity * 1.45;
 
       for (const ray of this.rays) {
         ray.phase += ray.speed * speedBoost * dt;
@@ -242,23 +244,52 @@
     renderPressureEffects(
       ctx,
       viewport,
-      { pressureState, surgePhase, surgeIntensity, stabilizePulse, finaleIntensity = 0 }
+      {
+        pressureState,
+        surgePhase,
+        surgeIntensity,
+        disturbancePhase = "idle",
+        disturbanceIntensity = 0,
+        stabilizePulse,
+        finaleIntensity = 0,
+      }
     ) {
-      // Subtle underwater refraction / distortion wave bands during surge
-      if (this.enabled && surgeIntensity > 0.04) {
+      // Subtle visibility haze around outer perimeter during surges / disturbances (keeps center clear)
+      const veilStrength = Math.max(surgeIntensity * 0.75, disturbanceIntensity);
+      if (this.enabled && veilStrength > 0.03) {
+        const hazeGrad = ctx.createRadialGradient(
+          viewport.centerX,
+          viewport.centerY,
+          Math.min(viewport.width, viewport.height) * 0.28,
+          viewport.centerX,
+          viewport.centerY,
+          Math.max(viewport.width, viewport.height) * 0.72
+        );
+        hazeGrad.addColorStop(0, "rgba(6, 10, 26, 0)");
+        hazeGrad.addColorStop(1, `rgba(6, 8, 24, ${veilStrength * 0.34})`);
+        ctx.fillStyle = hazeGrad;
+        ctx.fillRect(0, 0, viewport.width, viewport.height);
+      }
+
+      // Subtle underwater refraction / distortion wave bands during surge or disturbance
+      const waveAmp = Math.max(surgeIntensity, disturbanceIntensity * 0.85);
+      if (this.enabled && waveAmp > 0.04) {
         ctx.save();
         const bandCount = 7;
         const stepY = viewport.height / (bandCount + 1);
         ctx.lineWidth = 1.4;
         for (let i = 1; i <= bandCount; i += 1) {
           const baseY = stepY * i;
-          const alpha = surgeIntensity * (0.045 + 0.03 * Math.sin(this._waveTime * 2 + i));
-          ctx.strokeStyle = `rgba(110, 224, 255, ${Math.max(0, alpha)})`;
+          const alpha = waveAmp * (0.045 + 0.03 * Math.sin(this._waveTime * 2 + i));
+          ctx.strokeStyle =
+            disturbanceIntensity > surgeIntensity
+              ? `rgba(154, 134, 255, ${Math.max(0, alpha * 1.15)})`
+              : `rgba(110, 224, 255, ${Math.max(0, alpha)})`;
           ctx.beginPath();
           for (let x = 0; x <= viewport.width; x += 36) {
             const waveY =
               baseY +
-              Math.sin(x * 0.012 + this._waveTime * 3.2 + i * 0.9) * (4 + surgeIntensity * 7);
+              Math.sin(x * 0.012 + this._waveTime * 3.2 + i * 0.9) * (4 + waveAmp * 7);
             if (x === 0) ctx.moveTo(x, waveY);
             else ctx.lineTo(x, waveY);
           }
@@ -267,13 +298,26 @@
         ctx.restore();
       }
 
-      // Screen-edge warning / critical / surge border pulse
+      // Screen-edge warning / elevated / critical / surge border pulse
       const isSurge = surgePhase === "active" || surgePhase === "warning";
-      if (pressureState !== "safe" || isSurge) {
-        const pulse = 0.5 + 0.5 * Math.sin(this._waveTime * (pressureState === "critical" ? 7 : 4));
+      const isDisturb = disturbancePhase === "active" || disturbancePhase === "warning";
+      if (pressureState !== "safe" || isSurge || isDisturb) {
+        const pulse =
+          0.5 + 0.5 * Math.sin(this._waveTime * (pressureState === "critical" ? 7 : 4));
         const isCritOrActive = pressureState === "critical" || surgePhase === "active";
-        const edgeAlpha = isCritOrActive ? 0.18 + pulse * 0.16 : 0.1 + pulse * 0.1;
-        const rgb = isCritOrActive ? "255, 86, 102" : "255, 184, 92";
+        const isWarn = pressureState === "warning" || surgePhase === "warning";
+        const edgeAlpha = isCritOrActive
+          ? 0.18 + pulse * 0.16
+          : isWarn
+            ? 0.1 + pulse * 0.1
+            : 0.06 + pulse * 0.07;
+        const rgb = isCritOrActive
+          ? "255, 86, 102"
+          : isWarn
+            ? "255, 184, 92"
+            : isDisturb && pressureState === "safe"
+              ? "154, 134, 255"
+              : "255, 224, 120";
 
         const edgeGrad = ctx.createRadialGradient(
           viewport.centerX,

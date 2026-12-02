@@ -4,8 +4,8 @@
   const Nautilus = (root.Nautilus = root.Nautilus || {});
 
   /**
-   * Dynamic hull pressure, surge warning/active/relief cycle, emergency vent recovery,
-   * and critical breach grace-period state machine.
+   * Dynamic hull pressure, multi-stage warning thresholds (safe/elevated/warning/critical),
+   * bounded randomized surge intervals, environmental disturbances, and emergency vent recovery.
    */
   class PressureSystem {
     constructor() {
@@ -13,11 +13,18 @@
       this.levelId = 1;
       this.baseRate = 0;
       this.pressure = 0;
-      this.state = "safe"; // "safe" | "warning" | "critical"
+      this.state = "safe"; // "safe" | "elevated" | "warning" | "critical"
 
       this.surgePhase = "idle"; // "idle" | "warning" | "active" | "relief"
       this.surgeTimer = 0;
       this._nextSurgeTimer = 10;
+
+      // Environmental trench disturbance cycle (Level 3+)
+      this.disturbancePhase = "idle"; // "idle" | "warning" | "active"
+      this.disturbanceTimer = 0;
+      this._nextDisturbanceTimer = 14;
+      this.disturbanceDir = 1;
+      this.disturbanceIntensity = 0;
 
       this.ventCooldown = 0;
       this.ventDuration = 9.0;
@@ -42,7 +49,14 @@
       this.state = "safe";
       this.surgePhase = "idle";
       this.surgeTimer = 0;
-      this._nextSurgeTimer = this.levelId === 2 ? 8.5 : this.levelId === 3 ? 6.5 : 5.8;
+      this._nextSurgeTimer = this._pickInitialSurgeDelay();
+
+      this.disturbancePhase = "idle";
+      this.disturbanceTimer = 0;
+      this._nextDisturbanceTimer = this.levelId >= 3 ? this._randomRange(10.5, 14.5) : 999;
+      this.disturbanceDir = 1;
+      this.disturbanceIntensity = 0;
+
       this.ventCooldown = 0;
       this.criticalBreachTimer = 0;
       this.breached = false;
@@ -104,6 +118,8 @@
         surgeWarningStarted: false,
         surgeStarted: false,
         surgeEnded: false,
+        disturbanceWarningStarted: false,
+        disturbanceStarted: false,
         breached: false,
       };
 
@@ -111,12 +127,13 @@
 
       if (!this.enabled || portalActive) {
         this.surgeIntensity = Math.max(0, this.surgeIntensity - dt * 2.0);
+        this.disturbanceIntensity = Math.max(0, this.disturbanceIntensity - dt * 2.0);
         return events;
       }
 
       this.ventCooldown = Math.max(0, this.ventCooldown - dt);
 
-      // Surge cycle progression
+      // Surge cycle progression with unpredictable-yet-fair intervals
       if (this.surgePhase === "idle") {
         this._nextSurgeTimer -= dt;
         if (this._nextSurgeTimer <= 0) {
@@ -128,7 +145,7 @@
         this.surgeTimer -= dt;
         if (this.surgeTimer <= 0) {
           this.surgePhase = "active";
-          this.surgeTimer = this.levelId === 2 ? 4.2 : 4.8;
+          this.surgeTimer = this.levelId === 2 ? 4.2 : this.levelId === 3 ? 4.6 : 4.8;
           events.surgeStarted = true;
         }
       } else if (this.surgePhase === "active") {
@@ -142,27 +159,63 @@
         this.surgeTimer -= dt;
         if (this.surgeTimer <= 0) {
           this.surgePhase = "idle";
-          this._nextSurgeTimer = this.levelId === 2 ? 11.5 : this.levelId === 3 ? 8.0 : 7.2;
+          this._nextSurgeTimer = this._pickNextSurgeDelay();
         }
       }
 
-      const targetIntensity =
+      // Environmental disturbance cycle (Level 3+, avoids overlapping active surge start)
+      if (this.levelId >= 3) {
+        if (this.disturbancePhase === "idle") {
+          if (this.surgePhase !== "active") {
+            this._nextDisturbanceTimer -= dt;
+          }
+          if (this._nextDisturbanceTimer <= 0) {
+            this.disturbancePhase = "warning";
+            this.disturbanceTimer = 2.0;
+            this.disturbanceDir = Math.random() > 0.5 ? 1 : -1;
+            events.disturbanceWarningStarted = true;
+          }
+        } else if (this.disturbancePhase === "warning") {
+          this.disturbanceTimer -= dt;
+          if (this.disturbanceTimer <= 0) {
+            this.disturbancePhase = "active";
+            this.disturbanceTimer = 3.2;
+            events.disturbanceStarted = true;
+          }
+        } else if (this.disturbancePhase === "active") {
+          this.disturbanceTimer -= dt;
+          if (this.disturbanceTimer <= 0) {
+            this.disturbancePhase = "idle";
+            this._nextDisturbanceTimer = this._randomRange(11.5, 16.0);
+          }
+        }
+      }
+
+      const targetSurge =
         this.surgePhase === "active" ? 1 : this.surgePhase === "warning" ? 0.35 : 0;
-      this.surgeIntensity += (targetIntensity - this.surgeIntensity) * Math.min(1, dt * 4);
+      this.surgeIntensity += (targetSurge - this.surgeIntensity) * Math.min(1, dt * 4);
+
+      const targetDisturb =
+        this.disturbancePhase === "active" ? 1 : this.disturbancePhase === "warning" ? 0.3 : 0;
+      this.disturbanceIntensity +=
+        (targetDisturb - this.disturbanceIntensity) * Math.min(1, dt * 4.5);
 
       // Compute net pressure rate
       let rate = this.baseRate;
 
       if (this.surgePhase === "active") {
-        rate += this.levelId === 2 ? 2.75 : this.levelId === 3 ? 3.4 : 4.2;
+        rate += this.levelId === 2 ? 2.75 : this.levelId === 3 ? 3.5 : 4.2;
       } else if (this.surgePhase === "relief" && !hazardActive) {
         rate = -2.2;
+      }
+
+      if (this.disturbancePhase === "active") {
+        rate += 0.9;
       }
 
       if (hazardActive) {
         rate += this.levelId === 2 ? 1.8 : this.levelId === 3 ? 3.2 : 4.5;
       } else if (inAlignmentZone && this.surgePhase !== "active") {
-        // Aligning a constellation stabilizes pressure slightly
         rate = Math.min(rate * 0.35, -0.6);
       }
 
@@ -191,17 +244,34 @@
       return events;
     }
 
+    _pickInitialSurgeDelay() {
+      if (this.levelId === 2) return 8.5;
+      if (this.levelId === 3) return this._randomRange(5.5, 7.5);
+      return this._randomRange(4.8, 6.5);
+    }
+
+    _pickNextSurgeDelay() {
+      if (this.levelId === 2) return this._randomRange(9.5, 12.5);
+      if (this.levelId === 3) return this._randomRange(5.8, 9.2);
+      return this._randomRange(5.0, 8.0);
+    }
+
+    _randomRange(min, max) {
+      return min + Math.random() * (max - min);
+    }
+
     _recomputeState(prevState) {
-      if (this.pressure >= 80) {
+      if (this.pressure >= 85) {
         this.state = "critical";
-      } else if (this.pressure >= 55) {
+      } else if (this.pressure >= 65) {
         this.state = "warning";
+      } else if (this.pressure >= 45) {
+        this.state = "elevated";
       } else {
         this.state = "safe";
       }
 
-      const recovered =
-        this.state === "safe" && (prevState === "warning" || prevState === "critical");
+      const recovered = this.state === "safe" && prevState !== "safe";
       if (recovered) {
         this.stabilizePulse = 1;
       }

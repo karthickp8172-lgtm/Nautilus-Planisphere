@@ -73,6 +73,8 @@
         pressureState,
         surgePhase,
         surgeTimer,
+        disturbancePhase,
+        disturbanceTimer,
         canVent,
         ventCooldown,
         stabilizePulse,
@@ -129,24 +131,34 @@
             const stateLabel = (pressureState || "safe").toUpperCase();
             pressureEl.textContent = `Pressure: ${pct}% [${stateLabel}]`;
             pressureEl.classList.toggle("is-safe", pressureState === "safe");
+            pressureEl.classList.toggle("is-elevated", pressureState === "elevated");
             pressureEl.classList.toggle("is-warning", pressureState === "warning");
             pressureEl.classList.toggle("is-critical", pressureState === "critical");
             pressureEl.classList.toggle("is-stabilized", stabilizePulse > 0.15);
           }
         }
         if (surgeAlertEl) {
-          const showSurge =
-            hasPressureGauge &&
-            (surgePhase === "warning" || surgePhase === "active" || surgePhase === "relief");
-          surgeAlertEl.classList.toggle("is-hidden", !showSurge);
+          const inSurgeState =
+            surgePhase === "warning" || surgePhase === "active" || surgePhase === "relief";
+          const inDisturbState =
+            !inSurgeState && (disturbancePhase === "warning" || disturbancePhase === "active");
+          const showAlert = hasPressureGauge && (inSurgeState || inDisturbState);
+
+          surgeAlertEl.classList.toggle("is-hidden", !showAlert);
           surgeAlertEl.classList.toggle("is-active", surgePhase === "active");
           surgeAlertEl.classList.toggle("is-relief", surgePhase === "relief");
+          surgeAlertEl.classList.toggle("is-disturbance", inDisturbState);
+
           if (surgePhase === "warning") {
             surgeAlertEl.textContent = `SURGE IN ${surgeTimer.toFixed(1)}s`;
           } else if (surgePhase === "active") {
             surgeAlertEl.textContent = "PRESSURE SURGE!";
           } else if (surgePhase === "relief") {
             surgeAlertEl.textContent = "STABILIZING";
+          } else if (disturbancePhase === "warning") {
+            surgeAlertEl.textContent = `TREMOR IN ${disturbanceTimer.toFixed(1)}s`;
+          } else if (disturbancePhase === "active") {
+            surgeAlertEl.textContent = "ABYSSAL CURRENT";
           }
         }
         if (ventBtnEl instanceof HTMLButtonElement) {

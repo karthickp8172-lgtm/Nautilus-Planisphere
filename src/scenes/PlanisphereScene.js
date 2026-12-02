@@ -205,7 +205,11 @@
       const { input, viewport } = context;
 
       this._updateEffects(dt);
-      this.depthEnv.update(dt, this.pressureSystem.surgeIntensity);
+      this.depthEnv.update(
+        dt,
+        this.pressureSystem.surgeIntensity,
+        this.pressureSystem.disturbanceIntensity
+      );
 
       if (this.outcome !== null) {
         for (const star of this.stars) {
@@ -279,7 +283,11 @@
         } else {
           this.angularVelocity = 0;
           if (!inZone && !this.portalActive) {
-            this.targetBearing += this.autoDriftSpeed * dt;
+            const currentPush =
+              this.pressureSystem.disturbancePhase === "active"
+                ? this.pressureSystem.disturbanceDir * 0.14
+                : 0;
+            this.targetBearing += (this.autoDriftSpeed + currentPush) * dt;
           }
         }
       }
@@ -459,8 +467,30 @@
           });
           if (this.soundCue) this.soundCue.playPressureSurge();
         }
+        if (pEvents.disturbanceWarningStarted) {
+          this.callouts.push({
+            angle: ZENITH_ANGLE,
+            ringFrac: 0.56,
+            text: "TRENCH TREMOR INCOMING",
+            life: 0,
+            maxLife: 1.3,
+          });
+          if (this.soundCue) this.soundCue.playPressureElevated();
+        }
+        if (pEvents.disturbanceStarted) {
+          this.callouts.push({
+            angle: ZENITH_ANGLE,
+            ringFrac: 0.48,
+            text: "ABYSSAL CURRENT DISTURBANCE",
+            life: 0,
+            maxLife: 1.4,
+          });
+          if (this.soundCue) this.soundCue.playTrenchDisturbance();
+        }
         if (pEvents.stateChanged) {
-          if (pEvents.newState === "warning" && this.soundCue) {
+          if (pEvents.newState === "elevated" && this.soundCue) {
+            this.soundCue.playPressureElevated();
+          } else if (pEvents.newState === "warning" && this.soundCue) {
             this.soundCue.playPressureWarning();
           } else if (pEvents.newState === "critical" && this.soundCue) {
             this.soundCue.playPressureCritical();
@@ -690,6 +720,8 @@
         pressureState: this.pressureSystem.state,
         surgePhase: this.pressureSystem.surgePhase,
         surgeIntensity: this.pressureSystem.surgeIntensity,
+        disturbancePhase: this.pressureSystem.disturbancePhase,
+        disturbanceIntensity: this.pressureSystem.disturbanceIntensity,
         stabilizePulse: this.pressureSystem.stabilizePulse,
         finaleIntensity: this.portalActive ? this.portalCharge : 0,
       });
@@ -1400,6 +1432,7 @@
       const pct = Math.max(0, Math.min(1, ps.pressure / 100));
       const isCrit = ps.state === "critical" || ps.surgePhase === "active";
       const isWarn = ps.state === "warning" || ps.surgePhase === "warning";
+      const isElev = ps.state === "elevated" || ps.disturbancePhase === "active";
 
       ctx.save();
       ctx.fillStyle = "rgba(5, 14, 27, 0.84)";
@@ -1407,7 +1440,9 @@
         ? "rgba(255, 92, 108, 0.85)"
         : isWarn
           ? "rgba(255, 184, 92, 0.72)"
-          : "rgba(78, 242, 228, 0.4)";
+          : isElev
+            ? "rgba(255, 224, 120, 0.58)"
+            : "rgba(78, 242, 228, 0.4)";
       ctx.lineWidth = 1.2;
       ctx.beginPath();
       if (ctx.roundRect) {
@@ -1419,7 +1454,7 @@
       ctx.stroke();
 
       ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
-      ctx.fillStyle = isCrit ? "#ff7b89" : isWarn ? "#ffc978" : "#7eeae0";
+      ctx.fillStyle = isCrit ? "#ff7b89" : isWarn ? "#ffc978" : isElev ? "#ffe078" : "#7eeae0";
       ctx.fillText(
         `HULL PRESSURE: ${Math.round(ps.pressure)}% [${ps.state.toUpperCase()}]`,
         x,
@@ -1429,7 +1464,7 @@
       ctx.fillStyle = "rgba(142, 169, 199, 0.2)";
       ctx.fillRect(x, y, w, h);
 
-      ctx.fillStyle = isCrit ? "#ff5c6c" : isWarn ? "#ffb85c" : "#4ef2e4";
+      ctx.fillStyle = isCrit ? "#ff5c6c" : isWarn ? "#ffb85c" : isElev ? "#ffe078" : "#4ef2e4";
       ctx.fillRect(x, y, w * pct, h);
 
       ctx.font = '600 10.5px "Segoe UI", system-ui, sans-serif';
@@ -1449,6 +1484,12 @@
       } else if (ps.surgePhase === "relief") {
         subline = "POST-SURGE STABILIZATION (-2.2%/s)";
         ctx.fillStyle = "#4ef2e4";
+      } else if (ps.disturbancePhase === "warning") {
+        subline = `TREMOR INCOMING (${ps.disturbanceTimer.toFixed(1)}s)`;
+        ctx.fillStyle = "#c4b5fd";
+      } else if (ps.disturbancePhase === "active") {
+        subline = `ABYSSAL CURRENT ACTIVE (${ps.disturbanceTimer.toFixed(1)}s)`;
+        ctx.fillStyle = "#b7acff";
       } else {
         ctx.fillStyle = ps.canVent ? "#7eeae0" : "#8ea9c7";
       }
@@ -1494,6 +1535,8 @@
         pressureState: this.pressureSystem.state,
         surgePhase: this.pressureSystem.surgePhase,
         surgeTimer: this.pressureSystem.surgeTimer,
+        disturbancePhase: this.pressureSystem.disturbancePhase,
+        disturbanceTimer: this.pressureSystem.disturbanceTimer,
         canVent: this.pressureSystem.canVent,
         ventCooldown: this.pressureSystem.ventCooldown,
         stabilizePulse: this.pressureSystem.stabilizePulse,
