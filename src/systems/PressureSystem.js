@@ -181,7 +181,7 @@
         this.surgeTimer -= dt;
         if (this.surgeTimer <= 0) {
           this.surgePhase = "active";
-          this.surgeTimer = this.levelId === 2 ? 4.2 : this.levelId === 3 ? 4.6 : 4.8;
+          this.surgeTimer = this.levelId === 2 ? 4.2 : this.levelId === 3 ? 4.6 : this.levelId === 4 ? 4.8 : 5.0;
           events.surgeStarted = true;
         }
       } else if (this.surgePhase === "active") {
@@ -316,14 +316,14 @@
       if (this.levelId === 2) return 8.5;
       if (this.levelId === 3) return this._randomRange(5.5, 7.5);
       if (this.levelId === 4) return this._randomRange(4.4, 5.8);
-      return this._randomRange(4.2, 5.5);
+      return this._randomRange(3.6, 4.9);
     }
 
     _pickNextSurgeDelay() {
       if (this.levelId === 2) return this._randomRange(9.5, 12.5);
       if (this.levelId === 3) return this._randomRange(5.8, 9.2);
       if (this.levelId === 4) return this._randomRange(4.8, 7.6);
-      return this._randomRange(4.5, 7.2);
+      return this._randomRange(4.0, 6.4);
     }
 
     _randomRange(min, max) {

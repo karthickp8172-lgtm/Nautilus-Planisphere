@@ -96,10 +96,16 @@
 
       const isTrench = this.theme === "trench";
       const isCelestial = this.theme === "celestial_abyss";
+      const isFinalPortal = this.theme === "final_portal";
 
-      // Smooth depth gradient (blue-to-navy abyss, dark navy-violet trench, or black-navy-blue-violet cosmic abyss)
+      // Smooth depth gradient (abyss, violet trench, celestial abyss, or deep black-navy-violet-cyan Final Portal)
       const depthGrad = ctx.createLinearGradient(0, 0, 0, viewport.height);
-      if (isCelestial) {
+      if (isFinalPortal) {
+        depthGrad.addColorStop(0, "#000105");
+        depthGrad.addColorStop(0.28, "#030b1f");
+        depthGrad.addColorStop(0.68, "#0d0626");
+        depthGrad.addColorStop(1, "#000003");
+      } else if (isCelestial) {
         depthGrad.addColorStop(0, "#020612");
         depthGrad.addColorStop(0.35, "#061534");
         depthGrad.addColorStop(0.7, "#0b0829");
@@ -128,7 +134,13 @@
           viewport.centerY,
           Math.max(viewport.width, viewport.height) * 0.58
         );
-        if (isCelestial) {
+        if (isFinalPortal) {
+          const portalPulse = 0.82 + 0.18 * Math.sin(this._waveTime * 1.6);
+          bioGlow.addColorStop(0, `rgba(78, 242, 228, ${0.22 * portalPulse})`);
+          bioGlow.addColorStop(0.35, `rgba(192, 132, 252, ${0.18 * portalPulse})`);
+          bioGlow.addColorStop(0.68, "rgba(56, 189, 248, 0.08)");
+          bioGlow.addColorStop(1, "rgba(0, 0, 3, 0)");
+        } else if (isCelestial) {
           const celPulse = 0.85 + 0.15 * Math.sin(this._waveTime * 1.3);
           bioGlow.addColorStop(0, `rgba(78, 242, 228, ${0.19 * celPulse})`);
           bioGlow.addColorStop(0.38, `rgba(139, 123, 255, ${0.16 * celPulse})`);
@@ -153,8 +165,14 @@
         const topX = ray.xFrac * viewport.width + Math.sin(ray.phase) * 26 - parallaxX * 0.2;
         const bottomX = topX + viewport.height * ray.tilt;
         const rayGrad = ctx.createLinearGradient(topX, 0, bottomX, viewport.height * 0.85);
-        const alpha = this.bioluminescence ? (isCelestial ? 0.07 : isTrench ? 0.055 : 0.065) : 0.025;
-        if (isCelestial) {
+        const alpha = this.bioluminescence
+          ? (isFinalPortal ? 0.08 : isCelestial ? 0.07 : isTrench ? 0.055 : 0.065)
+          : 0.025;
+        if (isFinalPortal) {
+          rayGrad.addColorStop(0, `rgba(192, 132, 252, ${alpha})`);
+          rayGrad.addColorStop(0.5, `rgba(78, 242, 228, ${alpha * 0.65})`);
+          rayGrad.addColorStop(1, "rgba(0, 0, 3, 0)");
+        } else if (isCelestial) {
           rayGrad.addColorStop(0, `rgba(96, 184, 255, ${alpha})`);
           rayGrad.addColorStop(0.5, `rgba(139, 123, 255, ${alpha * 0.6})`);
           rayGrad.addColorStop(1, "rgba(1, 1, 6, 0)");
@@ -227,18 +245,21 @@
 
       const isTrench = this.theme === "trench";
       const isCelestial = this.theme === "celestial_abyss";
-      const fogGrad = ctx.createLinearGradient(0, viewport.height * 0.52, 0, viewport.height);
+      const isFinalPortal = this.theme === "final_portal";
+      const fogGrad = ctx.createLinearGradient(0, viewport.height * 0.5, 0, viewport.height);
       fogGrad.addColorStop(0, "rgba(2, 4, 16, 0)");
       fogGrad.addColorStop(
         1,
-        isCelestial
-          ? "rgba(4, 3, 18, 0.78)"
-          : isTrench
-            ? "rgba(6, 4, 20, 0.72)"
-            : "rgba(1, 6, 16, 0.56)"
+        isFinalPortal
+          ? "rgba(12, 4, 30, 0.82)"
+          : isCelestial
+            ? "rgba(4, 3, 18, 0.78)"
+            : isTrench
+              ? "rgba(6, 4, 20, 0.72)"
+              : "rgba(1, 6, 16, 0.56)"
       );
       ctx.fillStyle = fogGrad;
-      ctx.fillRect(0, viewport.height * 0.52, viewport.width, viewport.height * 0.48);
+      ctx.fillRect(0, viewport.height * 0.5, viewport.width, viewport.height * 0.5);
 
       const vignette = ctx.createRadialGradient(
         viewport.centerX,
@@ -251,11 +272,13 @@
       vignette.addColorStop(0, "rgba(2, 4, 16, 0)");
       vignette.addColorStop(
         1,
-        isCelestial
-          ? "rgba(1, 2, 12, 0.76)"
-          : isTrench
-            ? "rgba(3, 2, 14, 0.72)"
-            : "rgba(1, 5, 14, 0.58)"
+        isFinalPortal
+          ? "rgba(1, 1, 8, 0.8)"
+          : isCelestial
+            ? "rgba(1, 2, 12, 0.76)"
+            : isTrench
+              ? "rgba(3, 2, 14, 0.72)"
+              : "rgba(1, 5, 14, 0.58)"
       );
       ctx.fillStyle = vignette;
       ctx.fillRect(0, 0, viewport.width, viewport.height);
@@ -314,14 +337,21 @@
         ctx.fillRect(0, 0, viewport.width, viewport.height);
       }
 
-      // Animated outer cosmic rift filaments in celestial abyss (preserves puzzle center clarity)
-      if (isCelestial && this.bioluminescence) {
+      // Animated outer cosmic rift filaments in celestial / final portal abyss (preserves puzzle center clarity)
+      const isCosmicTheme = this.theme === "celestial_abyss" || this.theme === "final_portal";
+      if (isCosmicTheme && this.bioluminescence) {
         ctx.save();
         const outerR = Math.min(viewport.width, viewport.height) * 0.46;
-        for (let a = 0; a < 3; a += 1) {
-          const rot = this._waveTime * (a % 2 === 0 ? 0.18 : -0.14) + a * 2.1;
-          ctx.strokeStyle = a % 2 === 0 ? "rgba(139, 123, 255, 0.13)" : "rgba(78, 242, 228, 0.11)";
-          ctx.lineWidth = 1.4;
+        const ringCount = this.theme === "final_portal" ? 4 : 3;
+        for (let a = 0; a < ringCount; a += 1) {
+          const rot = this._waveTime * (a % 2 === 0 ? 0.2 : -0.16) + a * 1.65;
+          ctx.strokeStyle =
+            a % 2 === 0
+              ? this.theme === "final_portal"
+                ? "rgba(192, 132, 252, 0.16)"
+                : "rgba(139, 123, 255, 0.13)"
+              : "rgba(78, 242, 228, 0.13)";
+          ctx.lineWidth = this.theme === "final_portal" ? 1.6 : 1.4;
           ctx.beginPath();
           ctx.arc(viewport.centerX, viewport.centerY, outerR + a * 18, rot, rot + 1.35);
           ctx.stroke();
@@ -329,9 +359,9 @@
         ctx.restore();
       }
 
-      // Glowing radial celestial energy waves during disturbances / surges / finale in cosmic abyss
+      // Glowing radial celestial energy waves during disturbances / surges / finale in cosmic or final portal abyss
       const energyWaveAmp = Math.max(disturbanceIntensity, surgeIntensity * 0.8, finaleIntensity);
-      if (this.enabled && this.theme === "celestial_abyss" && energyWaveAmp > 0.06) {
+      if (this.enabled && isCosmicTheme && energyWaveAmp > 0.06) {
         ctx.save();
         const maxR = Math.min(viewport.width, viewport.height) * 0.52;
         const waveCount = finaleIntensity > 0.05 ? 3 : 2;
@@ -439,7 +469,11 @@
           viewport.centerY,
           Math.max(viewport.width, viewport.height) * 0.65
         );
-        if (this.theme === "celestial_abyss") {
+        if (this.theme === "final_portal") {
+          finaleGrad.addColorStop(0, `rgba(78, 242, 228, ${finaleIntensity * 0.28})`);
+          finaleGrad.addColorStop(0.42, `rgba(192, 132, 252, ${finaleIntensity * 0.26})`);
+          finaleGrad.addColorStop(1, "rgba(0, 0, 3, 0)");
+        } else if (this.theme === "celestial_abyss") {
           finaleGrad.addColorStop(0, `rgba(96, 184, 255, ${finaleIntensity * 0.26})`);
           finaleGrad.addColorStop(0.42, `rgba(139, 123, 255, ${finaleIntensity * 0.22})`);
           finaleGrad.addColorStop(1, "rgba(1, 1, 6, 0)");
@@ -460,11 +494,13 @@
     _rebuildParticles() {
       const counts = DENSITY_MAP[this.density] || DENSITY_MAP.high;
       const tints =
-        this.theme === "celestial_abyss"
-          ? ["#60b8ff", "#4ef2e4", "#a78bfa", "#e0f2fe"]
-          : this.theme === "trench"
-            ? ["#4ef2e4", "#9a86ff", "#c084fc", "#46b8ff"]
-            : ["#4ef2e4", "#46b8ff", "#8defff"];
+        this.theme === "final_portal"
+          ? ["#4ef2e4", "#c084fc", "#38bdf8", "#a855f7", "#e9d5ff"]
+          : this.theme === "celestial_abyss"
+            ? ["#60b8ff", "#4ef2e4", "#a78bfa", "#e0f2fe"]
+            : this.theme === "trench"
+              ? ["#4ef2e4", "#9a86ff", "#c084fc", "#46b8ff"]
+              : ["#4ef2e4", "#46b8ff", "#8defff"];
 
       this.motes = [];
       for (let i = 0; i < counts.motes; i += 1) {

@@ -131,6 +131,13 @@ body {
   color: #f4c96b;
 }
 
+.hud-difficulty.is-extreme {
+  border-color: rgba(192, 132, 252, 0.75);
+  background: rgba(88, 28, 135, 0.45);
+  color: #f0abfc;
+  box-shadow: 0 0 10px rgba(192, 132, 252, 0.28);
+}
+
 .hud-metrics {
   display: flex;
   flex-wrap: wrap;

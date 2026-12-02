@@ -599,15 +599,19 @@
       if (this.portalActive) {
         const portalDuration = cfg.id === 4 ? 1.95 : cfg.hasPortalCore || cfg.id >= 2 ? 1.65 : 0.9;
         this.portalCharge = Math.min(1, this.portalCharge + dt / portalDuration);
-        if (Math.random() < dt * (cfg.id === 4 ? 24 : 18)) {
+        if (Math.random() < dt * (cfg.id >= 4 ? 24 : 18)) {
           const portalTint =
-            cfg.id === 4
-              ? Math.random() > 0.5
-                ? "#a78bfa"
+            cfg.id === 5
+              ? Math.random() > 0.45
+                ? "#c084fc"
                 : "#4ef2e4"
-              : cfg.id === 3 && Math.random() > 0.45
-                ? "#8b7bff"
-                : "#4ef2e4";
+              : cfg.id === 4
+                ? Math.random() > 0.5
+                  ? "#a78bfa"
+                  : "#4ef2e4"
+                : cfg.id === 3 && Math.random() > 0.45
+                  ? "#8b7bff"
+                  : "#4ef2e4";
           this._spawnStarBurst(Math.random() * TWO_PI, 0.14 + Math.random() * 0.18, portalTint, 2);
         }
         if (this.portalCharge >= 1) {
@@ -634,6 +638,10 @@
 
       for (const star of pattern.stars) {
         this._spawnStarBurst(star.angle, star.ringFrac, this.levelConfig.accent || "#4ef2e4", 12);
+      }
+      if (pattern.stars.length >= 6) {
+        this._spawnStarBurst(ZENITH_ANGLE, 0.24, "#4ef2e4", 18);
+        this._spawnStarBurst(ZENITH_ANGLE + Math.PI, 0.24, "#c084fc", 16);
       }
 
       this.callouts.push({
@@ -1382,11 +1390,13 @@
         ctx.save();
         ctx.rotate(-elapsed * 1.9);
         ctx.strokeStyle =
-          this.currentLevel === 4
-            ? `rgba(167, 139, 250, ${0.5 + charge * 0.48})`
-            : this.currentLevel === 3
-              ? `rgba(139, 123, 255, ${0.45 + charge * 0.5})`
-              : `rgba(244, 201, 107, ${0.35 + charge * 0.55})`;
+          this.currentLevel === 5
+            ? `rgba(192, 132, 252, ${0.52 + charge * 0.46})`
+            : this.currentLevel === 4
+              ? `rgba(167, 139, 250, ${0.5 + charge * 0.48})`
+              : this.currentLevel === 3
+                ? `rgba(139, 123, 255, ${0.45 + charge * 0.5})`
+                : `rgba(244, 201, 107, ${0.35 + charge * 0.55})`;
         ctx.lineWidth = this.currentLevel === 4 ? 2.6 : 2.2;
         ctx.setLineDash([8, 6]);
         ctx.beginPath();
