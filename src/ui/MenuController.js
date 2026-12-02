@@ -43,6 +43,7 @@
       this.appShell = document.getElementById("app");
       this.overlay = document.getElementById("menu-overlay");
       this.returnBtn = document.getElementById("hud-menu-btn");
+      this.hudMuteBtn = document.getElementById("hud-mute-btn");
       this.levelGrid = document.getElementById("level-grid");
       this.progressSummary = document.getElementById("levels-progress-summary");
       this.resetProgressBtn = document.getElementById("levels-reset-btn");
@@ -78,6 +79,13 @@
       this._onOverlayPointerOver = this._handleOverlayPointerOver.bind(this);
       this._onKeyDown = this._handleKeyDown.bind(this);
       this._onReturnClick = () => this.openMenu("home");
+      this._onMuteClick = () => {
+        const cur = this.settingsStore.get();
+        this.settingsStore.update({ muted: !cur.muted });
+        if (this.soundCue && cur.muted) {
+          this.soundCue.playSelect();
+        }
+      };
 
       this._bindEvents();
       this._bindSettingsControls();
@@ -117,6 +125,7 @@
 
       if (this.soundCue) {
         this.soundCue.playBack();
+        this.soundCue.setMusicState("menu");
       }
       if (this.onReturnMenu) {
         this.onReturnMenu();
@@ -176,7 +185,8 @@
       this._activeLevel = cfg.id;
 
       if (this.soundCue) {
-        this.soundCue.playSelect();
+        this.soundCue.playLevelLaunch();
+        this.soundCue.setMusicState(`level${cfg.id}`);
       }
 
       if (this.overlay) {
@@ -439,6 +449,9 @@
       if (this.returnBtn) {
         this.returnBtn.removeEventListener("click", this._onReturnClick);
       }
+      if (this.hudMuteBtn) {
+        this.hudMuteBtn.removeEventListener("click", this._onMuteClick);
+      }
       window.removeEventListener("keydown", this._onKeyDown);
       if (this._unsubscribeSettings) {
         this._unsubscribeSettings();
@@ -455,6 +468,9 @@
       }
       if (this.returnBtn) {
         this.returnBtn.addEventListener("click", this._onReturnClick);
+      }
+      if (this.hudMuteBtn) {
+        this.hudMuteBtn.addEventListener("click", this._onMuteClick);
       }
       window.addEventListener("keydown", this._onKeyDown);
     }
@@ -579,9 +595,14 @@
       const densitySelect = document.getElementById("setting-particles");
       const bioToggle = document.getElementById("setting-bioluminescence");
       const fpsToggle = document.getElementById("setting-fps");
+      const muteToggle = document.getElementById("setting-mute");
       const sfxToggle = document.getElementById("setting-sfx");
       const volumeSlider = document.getElementById("setting-volume");
       const volumeLabel = document.getElementById("setting-volume-value");
+      const musicSlider = document.getElementById("setting-music-volume");
+      const musicLabel = document.getElementById("setting-music-value");
+      const sfxSlider = document.getElementById("setting-sfx-volume");
+      const sfxLabel = document.getElementById("setting-sfx-value");
       const resetBtn = document.getElementById("setting-reset-btn");
 
       this._unsubscribeSettings = this.settingsStore.subscribe((settings) => {
@@ -594,6 +615,9 @@
         if (fpsToggle instanceof HTMLInputElement) {
           fpsToggle.checked = settings.showFps;
         }
+        if (muteToggle instanceof HTMLInputElement) {
+          muteToggle.checked = Boolean(settings.muted);
+        }
         if (sfxToggle instanceof HTMLInputElement) {
           sfxToggle.checked = settings.soundEffects;
         }
@@ -602,6 +626,23 @@
         }
         if (volumeLabel) {
           volumeLabel.textContent = `${settings.masterVolume}%`;
+        }
+        if (musicSlider instanceof HTMLInputElement) {
+          musicSlider.value = String(settings.musicVolume ?? 55);
+        }
+        if (musicLabel) {
+          musicLabel.textContent = `${settings.musicVolume ?? 55}%`;
+        }
+        if (sfxSlider instanceof HTMLInputElement) {
+          sfxSlider.value = String(settings.sfxVolume ?? 85);
+        }
+        if (sfxLabel) {
+          sfxLabel.textContent = `${settings.sfxVolume ?? 85}%`;
+        }
+        if (this.hudMuteBtn) {
+          const isMuted = Boolean(settings.muted);
+          this.hudMuteBtn.textContent = isMuted ? "Audio: Muted" : "Audio: On";
+          this.hudMuteBtn.setAttribute("aria-pressed", isMuted ? "true" : "false");
         }
         if (this.appShell) {
           this.appShell.classList.toggle("hide-fps", !settings.showFps);
@@ -624,6 +665,11 @@
           this.settingsStore.update({ showFps: fpsToggle.checked });
         });
       }
+      if (muteToggle instanceof HTMLInputElement) {
+        muteToggle.addEventListener("change", () => {
+          this.settingsStore.update({ muted: muteToggle.checked });
+        });
+      }
       if (sfxToggle instanceof HTMLInputElement) {
         sfxToggle.addEventListener("change", () => {
           this.settingsStore.update({ soundEffects: sfxToggle.checked });
@@ -632,6 +678,16 @@
       if (volumeSlider instanceof HTMLInputElement) {
         volumeSlider.addEventListener("input", () => {
           this.settingsStore.update({ masterVolume: Number(volumeSlider.value) });
+        });
+      }
+      if (musicSlider instanceof HTMLInputElement) {
+        musicSlider.addEventListener("input", () => {
+          this.settingsStore.update({ musicVolume: Number(musicSlider.value) });
+        });
+      }
+      if (sfxSlider instanceof HTMLInputElement) {
+        sfxSlider.addEventListener("input", () => {
+          this.settingsStore.update({ sfxVolume: Number(sfxSlider.value) });
         });
       }
       if (resetBtn) {

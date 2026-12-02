@@ -89,6 +89,7 @@
         <span id="hud-fps">FPS: --</span>
         <span id="hud-coords">Bearing: 0.0°</span>
         <span id="hud-zoom">Zoom: 1.00×</span>
+        <button id="hud-mute-btn" class="hud-menu-btn" type="button" aria-pressed="false">Audio: On</button>
         <button id="hud-menu-btn" class="hud-menu-btn" type="button">Menu</button>
       </div>
     </header>
@@ -270,22 +271,52 @@
               <input id="setting-fps" class="sci-toggle" type="checkbox">
             </label>
 
+            <label class="setting-row" for="setting-mute">
+              <div>
+                <span class="setting-row__title">Mute All Audio</span>
+                <span class="setting-row__desc">Silence all background music, ocean ambience, and sound effects.</span>
+              </div>
+              <input id="setting-mute" class="sci-toggle" type="checkbox">
+            </label>
+
             <label class="setting-row" for="setting-sfx">
               <div>
-                <span class="setting-row__title">Interface Sound Cues</span>
-                <span class="setting-row__desc">Synthesized sonar tones on menu hover and selection.</span>
+                <span class="setting-row__title">Sound Effects Enabled</span>
+                <span class="setting-row__desc">Synthesized sonar tones, node locks, and hazard alerts.</span>
               </div>
               <input id="setting-sfx" class="sci-toggle" type="checkbox">
             </label>
 
             <label class="setting-row" for="setting-volume">
               <div>
-                <span class="setting-row__title">Master Audio Level</span>
-                <span class="setting-row__desc">Output level for interface sonar cues.</span>
+                <span class="setting-row__title">Master Volume</span>
+                <span class="setting-row__desc">Overall output volume across all audio channels.</span>
               </div>
               <div class="slider-wrap">
                 <input id="setting-volume" class="sci-slider" type="range" min="0" max="100" step="5">
                 <span id="setting-volume-value" class="slider-value">70%</span>
+              </div>
+            </label>
+
+            <label class="setting-row" for="setting-music-volume">
+              <div>
+                <span class="setting-row__title">Music &amp; Ambience Volume</span>
+                <span class="setting-row__desc">Adaptive underwater exploration music and ocean ambience.</span>
+              </div>
+              <div class="slider-wrap">
+                <input id="setting-music-volume" class="sci-slider" type="range" min="0" max="100" step="5">
+                <span id="setting-music-value" class="slider-value">55%</span>
+              </div>
+            </label>
+
+            <label class="setting-row" for="setting-sfx-volume">
+              <div>
+                <span class="setting-row__title">Sound Effects Volume</span>
+                <span class="setting-row__desc">UI feedback, constellation chimes, pressure warnings, and portals.</span>
+              </div>
+              <div class="slider-wrap">
+                <input id="setting-sfx-volume" class="sci-slider" type="range" min="0" max="100" step="5">
+                <span id="setting-sfx-value" class="slider-value">85%</span>
               </div>
             </label>
           </div>

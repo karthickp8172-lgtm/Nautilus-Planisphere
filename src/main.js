@@ -261,6 +261,7 @@
     engine.registerScene("menu", menuBackdropScene);
     engine.registerScene("planisphere", planisphereScene);
     engine.start("menu");
+    soundCue.setMusicState("menu");
 
     const loadingScreen = document.getElementById("loading-screen");
     if (loadingScreen) {

@@ -668,6 +668,7 @@
             this.soundCue.playPressureElevated();
           } else if (pEvents.newState === "warning" && this.soundCue) {
             this.soundCue.playPressureWarning();
+            this.soundCue.playSubmarineCreak();
           } else if (pEvents.newState === "critical" && this.soundCue) {
             this.soundCue.playPressureCritical();
           } else if (pEvents.recoveredToSafe) {
@@ -841,6 +842,10 @@
 
       if (this.soundCue) {
         this.soundCue.playPortalOpen();
+        this.soundCue.setAdaptiveContext({
+          critical: false,
+          portalActive: this.currentLevel >= 4,
+        });
       }
       this._emitMetrics();
     }
@@ -935,6 +940,7 @@
       if (this.soundCue) {
         if (this.currentLevel === 5) {
           this.soundCue.playFinalVictory();
+          this.soundCue.playAchievementUnlocked();
         } else {
           this.soundCue.playLevelWon();
         }
@@ -963,7 +969,8 @@
       this.challengeStatusText = "Failed";
       this._emitMetrics();
       if (this.soundCue) {
-        this.soundCue.playBack();
+        this.soundCue.playSurvivalFail();
+        this.soundCue.setAdaptiveContext({ critical: false, portalActive: false });
       }
       if (this.onLevelFailed) {
         this.onLevelFailed({
@@ -1982,6 +1989,15 @@
       const bearingDeg = rawDeg < 0 ? rawDeg + 360 : rawDeg;
       const rec = this.recognizer;
       const pattern = rec ? rec.currentPattern : null;
+      if (this.soundCue && this.outcome === null) {
+        const crit =
+          this.pressureSystem.state === "critical" ||
+          this.pressureSystem.surgePhase === "active";
+        this.soundCue.setAdaptiveContext({
+          critical: crit,
+          portalActive: this.portalActive && this.currentLevel >= 4,
+        });
+      }
       const tierNumerals = ["I", "II", "III", "IV", "V", "MAX"];
       const survivalDiff = this.levelConfig.isSurvivalChallenge
         ? `${this.levelConfig.difficultyLabel} ${tierNumerals[Math.min(5, this.consecutivePuzzles)]}`
