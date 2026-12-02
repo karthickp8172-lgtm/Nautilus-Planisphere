@@ -71,8 +71,8 @@
       accent: "#8b7bff",
       accentSoft: "rgba(139, 123, 255, 0.22)",
       description:
-        "Five interconnected four-node constellation puzzles inside dark violet trenches with dynamic pressure surges and currents.",
-      features: ["5 Four-Node Puzzles", "Medium Difficulty", "Dynamic Surges & Currents"],
+        "Six multi-pattern four-node constellation puzzles inside dark violet trenches with dynamic surges and currents.",
+      features: ["6 Four-Node Puzzles", "Medium Difficulty", "Multi-Pattern Sequences"],
       nodeCount: 4,
       ringCount: 3,
       interconnected: true,

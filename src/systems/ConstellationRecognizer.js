@@ -35,6 +35,8 @@
       this.isCelebrating = false;
       this.celebrationProgress = 0;
       this.celebrationDuration = 0.95;
+      this.transitionProgress = 1;
+      this.transitionDuration = 0.42;
       this.allCompleted = false;
 
       this._matchedIds = new Set();
@@ -92,6 +94,13 @@
         };
       }
 
+      if (this.transitionProgress < 1) {
+        this.transitionProgress = Math.min(
+          1,
+          this.transitionProgress + dt / this.transitionDuration
+        );
+      }
+
       if (this.isCelebrating) {
         this.celebrationProgress = Math.min(
           1,
@@ -104,6 +113,7 @@
             this.activeIndex += 1;
             this.lockCharge = 0;
             this.inAlignmentZone = false;
+            this.transitionProgress = 0;
           } else {
             this.allCompleted = true;
           }
@@ -120,6 +130,9 @@
         };
       }
 
+      const scale = typeof pattern.toleranceScale === "number" ? pattern.toleranceScale : 1;
+      const effectiveToleranceRad = this.toleranceRad * scale;
+
       const deltaRad = normalizeAngle(-pattern.initialOffset - bearing);
       const absDeltaRad = Math.abs(deltaRad);
       this.lastDeltaRad = deltaRad;
@@ -127,12 +140,12 @@
       this.alignmentPct = Math.round(
         Math.max(
           0,
-          Math.min(100, (1 - Math.max(0, absDeltaRad - this.toleranceRad * 0.45) / Math.PI) * 100)
+          Math.min(100, (1 - Math.max(0, absDeltaRad - effectiveToleranceRad * 0.45) / Math.PI) * 100)
         )
       );
 
       const wasInZone = this.inAlignmentZone;
-      this.inAlignmentZone = absDeltaRad <= this.toleranceRad;
+      this.inAlignmentZone = absDeltaRad <= effectiveToleranceRad;
       const enteredZone = this.inAlignmentZone && !wasInZone;
 
       let patternCompleted = false;

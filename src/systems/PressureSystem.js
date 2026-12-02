@@ -78,6 +78,18 @@
     }
 
     /**
+     * Schedules an upcoming trench disturbance warning if idle (Level 3+).
+     * @param {number} [delaySec=1.4]
+     */
+    scheduleDisturbanceWarning(delaySec = 1.4) {
+      if (!this.enabled || this.levelId < 3 || this.disturbancePhase !== "idle") return;
+      this._nextDisturbanceTimer = Math.min(
+        this._nextDisturbanceTimer,
+        Math.max(0.2, delaySec)
+      );
+    }
+
+    /**
      * Triggers player manual emergency vent purge (-20% pressure, 9s cooldown).
      * @returns {boolean}
      */

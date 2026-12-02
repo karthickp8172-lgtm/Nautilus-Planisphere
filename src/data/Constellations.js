@@ -205,11 +205,33 @@
         ],
       },
       {
+        id: "siren-tetrahedron",
+        name: "Siren Tetrahedron",
+        subtitle: "4-Node Spiral Sequence",
+        initialOffset: -42 * DEG,
+        disturbanceOnEnter: true,
+        stars: [
+          { glyph: "α", angle: -145 * DEG, ringFrac: 0.82 },
+          { glyph: "β", angle: -52 * DEG, ringFrac: 0.52 },
+          { glyph: "γ", angle: 38 * DEG, ringFrac: 0.78 },
+          { glyph: "δ", angle: 128 * DEG, ringFrac: 0.44 },
+        ],
+        edges: [
+          [0, 1],
+          [1, 2],
+          [2, 3],
+          [3, 0],
+          [1, 3],
+          [0, 2],
+        ],
+      },
+      {
         id: "violet-nexus",
         name: "Violet Nexus",
         subtitle: "4-Node Trench Seal",
         initialOffset: 168 * DEG,
         surgeOnEnter: true,
+        toleranceScale: 0.92,
         stars: [
           { glyph: "α", angle: -110 * DEG, ringFrac: 0.8 },
           { glyph: "β", angle: -15 * DEG, ringFrac: 0.62 },

@@ -426,6 +426,9 @@
           if (this.recognizer.currentPattern.surgeOnEnter) {
             this.pressureSystem.scheduleSurgeWarning(1.6);
           }
+          if (this.recognizer.currentPattern.disturbanceOnEnter) {
+            this.pressureSystem.scheduleDisturbanceWarning(1.4);
+          }
         }
       }
 
@@ -955,6 +958,15 @@
       const rec = this.recognizer;
       const charge = rec.isCelebrating ? 1 : rec.lockCharge;
       const inZone = rec.inAlignmentZone || rec.isCelebrating;
+      const trans = rec.transitionProgress < 1 ? rec.transitionProgress : 1;
+      const easeTrans = 1 - Math.pow(1 - trans, 3);
+
+      ctx.save();
+      ctx.globalAlpha = easeTrans;
+      if (easeTrans < 1) {
+        const s = 0.94 + 0.06 * easeTrans;
+        ctx.scale(s, s);
+      }
 
       // Dashed target blueprint edges
       ctx.save();
@@ -974,14 +986,15 @@
       }
       ctx.restore();
 
-      // Animated glowing cyan/blue connection lines during recognition lock or completion animation
+      // Animated glowing sequential connection lines during recognition lock or completion animation
       if (charge > 0) {
         const pulse = 0.7 + 0.3 * Math.sin(elapsed * 8);
         const celebBoost = rec.isCelebrating ? 1 + Math.sin(rec.celebrationProgress * Math.PI) * 0.6 : 1;
+        const edgeCount = Math.max(1, pattern.edges.length);
 
         ctx.save();
         if (this._bioluminescence) {
-          ctx.shadowColor = "#4ef2e4";
+          ctx.shadowColor = this.levelConfig.accent || "#4ef2e4";
           ctx.shadowBlur = 14 * charge * celebBoost;
         }
         ctx.strokeStyle = `rgba(78, 242, 228, ${(0.35 + 0.65 * charge) * pulse})`;
@@ -992,22 +1005,35 @@
           const sa = pattern.stars[a];
           const sb = pattern.stars[b];
           if (!sa || !sb) continue;
+
+          // Progressive sequential draw across edges during lock-in
+          const segStart = (idx / edgeCount) * 0.65;
+          const segLen = 0.35;
+          const segProgress = rec.isCelebrating
+            ? 1
+            : Math.max(0, Math.min(1, (charge - segStart) / segLen));
+          if (segProgress <= 0) continue;
+
           const x1 = Math.cos(sa.angle) * baseRadius * sa.ringFrac;
           const y1 = Math.sin(sa.angle) * baseRadius * sa.ringFrac;
           const x2 = Math.cos(sb.angle) * baseRadius * sb.ringFrac;
           const y2 = Math.sin(sb.angle) * baseRadius * sb.ringFrac;
+          const curX = x1 + (x2 - x1) * segProgress;
+          const curY = y1 + (y2 - y1) * segProgress;
 
           ctx.beginPath();
           ctx.moveTo(x1, y1);
-          ctx.lineTo(x2, y2);
+          ctx.lineTo(curX, curY);
           ctx.stroke();
 
-          // Traveling bioluminescent pulse dot along each matched edge
-          const t = (elapsed * 1.4 + idx * 0.22) % 1;
-          ctx.fillStyle = "#e6fbff";
-          ctx.beginPath();
-          ctx.arc(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, 2.2, 0, TWO_PI);
-          ctx.fill();
+          // Traveling bioluminescent pulse dot along each active edge
+          if (segProgress >= 0.99) {
+            const t = (elapsed * 1.4 + idx * 0.22) % 1;
+            ctx.fillStyle = "#e6fbff";
+            ctx.beginPath();
+            ctx.arc(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, 2.2, 0, TWO_PI);
+            ctx.fill();
+          }
         }
         ctx.restore();
       }
@@ -1030,19 +1056,22 @@
         ctx.restore();
       }
 
-      // Target sockets
+      // Target sockets with sequential star activation rings
+      const starCount = Math.max(1, pattern.stars.length);
       for (let i = 0; i < pattern.stars.length; i += 1) {
         const star = pattern.stars[i];
         const r = baseRadius * star.ringFrac;
         const x = Math.cos(star.angle) * r;
         const y = Math.sin(star.angle) * r;
         const socketPulse = 0.5 + 0.5 * Math.sin(elapsed * 3.5 + i);
+        const starThreshold = (i / starCount) * 0.6;
+        const starActive = rec.isCelebrating || charge >= starThreshold + 0.15;
 
         if (this._bioluminescence) {
           ctx.fillStyle = rec.isCelebrating
             ? "rgba(78, 242, 228, 0.38)"
-            : inZone
-              ? "rgba(78, 242, 228, 0.25)"
+            : inZone && starActive
+              ? "rgba(78, 242, 228, 0.28)"
               : "rgba(70, 184, 255, 0.14)";
           ctx.beginPath();
           ctx.arc(x, y, rec.isCelebrating ? 16 : 12 + socketPulse * 2, 0, TWO_PI);
@@ -1062,17 +1091,20 @@
         ctx.stroke();
 
         if (charge > 0) {
-          ctx.strokeStyle = "#ffffff";
-          ctx.lineWidth = 2.4;
-          ctx.beginPath();
-          ctx.arc(x, y, 14, -Math.PI * 0.5, -Math.PI * 0.5 + charge * TWO_PI);
-          ctx.stroke();
+          const localCharge = Math.max(0, Math.min(1, (charge - starThreshold) / (1 - starThreshold)));
+          if (localCharge > 0) {
+            ctx.strokeStyle = "#ffffff";
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.arc(x, y, 14, -Math.PI * 0.5, -Math.PI * 0.5 + localCharge * TWO_PI);
+            ctx.stroke();
+          }
         }
 
-        if (rec.isCelebrating) {
+        if (rec.isCelebrating || (inZone && starActive && charge > 0.35)) {
           ctx.fillStyle = "#4ef2e4";
           ctx.beginPath();
-          ctx.arc(x, y, 5.5, 0, TWO_PI);
+          ctx.arc(x, y, rec.isCelebrating ? 5.5 : 4.2, 0, TWO_PI);
           ctx.fill();
         }
 
@@ -1082,14 +1114,21 @@
         ctx.fillStyle = rec.isCelebrating ? "#030913" : "#d8f2ff";
         ctx.fillText(star.glyph, x, y + 0.5);
       }
+
+      ctx.restore();
     }
 
     /**
      * Draws the rotating star-wheel mask's star apertures and mask filaments.
      */
     _drawWheelMaskPattern(ctx, baseRadius, pattern, maskStars, elapsed) {
-      // Faint mask chord lines connecting wheel stars
+      const trans = this.recognizer ? this.recognizer.transitionProgress : 1;
+      const easeTrans = 1 - Math.pow(1 - trans, 3);
+
       ctx.save();
+      ctx.globalAlpha = easeTrans;
+
+      // Faint mask chord lines connecting wheel stars
       ctx.strokeStyle = "rgba(78, 242, 228, 0.26)";
       ctx.lineWidth = 1.2;
       for (const [a, b] of pattern.edges) {
@@ -1107,7 +1146,6 @@
         );
         ctx.stroke();
       }
-      ctx.restore();
 
       for (const star of maskStars) {
         const r = baseRadius * star.ringFrac;
@@ -1133,6 +1171,7 @@
         ctx.fillStyle = "#030913";
         ctx.fillText(star.glyph, x, y + 0.5);
       }
+      ctx.restore();
     }
 
     _drawPortalVortex(ctx, baseRadius, elapsed) {
@@ -1211,8 +1250,8 @@
       const pattern = this.recognizer.currentPattern;
       const cardX = 20;
       const cardY = viewport.width < 1120 ? 102 : 76;
-      const cardW = 176;
-      const cardH = 186;
+      const cardW = 180;
+      const cardH = 198;
 
       ctx.save();
       ctx.fillStyle = "rgba(5, 15, 29, 0.82)";
@@ -1230,7 +1269,7 @@
       ctx.stroke();
 
       ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
-      ctx.fillStyle = "#46b8ff";
+      ctx.fillStyle = this.levelConfig.accent || "#46b8ff";
       ctx.fillText(
         `TARGET DIAGRAM (${this.recognizer.completedCount}/${this.recognizer.totalCount})`,
         cardX + 12,
@@ -1245,10 +1284,28 @@
       ctx.fillStyle = "#8ea9c7";
       ctx.fillText(pattern.subtitle, cardX + 12, cardY + 51);
 
+      // Multi-pattern progression pips
+      const totalP = this.recognizer.totalCount;
+      const pipSpacing = Math.min(16, (cardW - 24) / Math.max(1, totalP));
+      for (let i = 0; i < totalP; i += 1) {
+        const px = cardX + 16 + i * pipSpacing;
+        const py = cardY + 63;
+        const isDone = i < this.recognizer.completedCount;
+        const isCurr = i === this.recognizer.activeIndex;
+        ctx.fillStyle = isDone
+          ? "#6df5b2"
+          : isCurr
+            ? this.levelConfig.accent || "#4ef2e4"
+            : "rgba(142, 169, 199, 0.28)";
+        ctx.beginPath();
+        ctx.arc(px, py, isCurr ? 3.5 : 2.6, 0, TWO_PI);
+        ctx.fill();
+      }
+
       // Mini constellation schematic
       const cx = cardX + cardW * 0.5;
-      const cy = cardY + 110;
-      const miniR = 46;
+      const cy = cardY + 120;
+      const miniR = 45;
 
       ctx.strokeStyle = "rgba(70, 184, 255, 0.22)";
       ctx.lineWidth = 1;
