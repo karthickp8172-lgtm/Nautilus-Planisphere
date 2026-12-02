@@ -15,6 +15,7 @@
   <script defer src="./src/state/SettingsStore.js"></script>
   <script defer src="./src/state/ProgressStore.js"></script>
   <script defer src="./src/systems/ConstellationRecognizer.js"></script>
+  <script defer src="./src/systems/DepthEnvironment.js"></script>
   <script defer src="./src/scenes/MenuBackdropScene.js"></script>
   <script defer src="./src/scenes/PlanisphereScene.js"></script>
   <script defer src="./src/ui/MenuController.js"></script>
@@ -31,8 +32,10 @@
         <span class="hud-subtitle" id="hud-status">Engine Active</span>
       </div>
       <div class="hud-metrics">
-        <span id="hud-objective">Constellations: 0/2</span>
+        <span id="hud-puzzle">Puzzle: 1/2</span>
+        <span id="hud-objective">Cleared: 0/2</span>
         <span id="hud-align">Match: 0%</span>
+        <span id="hud-depth">Depth: 420 m</span>
         <span id="hud-pressure" class="is-hidden">Pressure: 0%</span>
         <span id="hud-fps">FPS: --</span>
         <span id="hud-coords">Bearing: 0.0°</span>

@@ -45,6 +45,7 @@
       this.sectorName = this.levelConfig.sectorName;
 
       this.recognizer = null;
+      this.depthEnv = new Nautilus.DepthEnvironment();
 
       this.stars = [];
       this.depthZones = [];
@@ -67,6 +68,7 @@
       this._metricsTimer = 0;
 
       this.pressure = 0;
+      this.currentDepthMeters = 420;
       this.levelElapsed = 0;
       this.portalActive = false;
       this.portalCharge = 0;
@@ -85,6 +87,13 @@
           this._bioluminescence = settings.bioluminescence;
           if (densityChanged && this.stars.length > 0) {
             this._generateStars(this._starCountForDensity());
+          }
+          if (this.depthEnv) {
+            this.depthEnv.configure({
+              enabled: Boolean(this.levelConfig && this.levelConfig.hasDepthAtmosphere),
+              density: this._density,
+              bioluminescence: this._bioluminescence,
+            });
           }
         });
       }
@@ -111,6 +120,11 @@
 
       this._generateStars(this._starCountForDensity());
       this._buildLevelHazards();
+      this.depthEnv.configure({
+        enabled: Boolean(this.levelConfig.hasDepthAtmosphere),
+        density: this._density,
+        bioluminescence: this._bioluminescence,
+      });
 
       this.bearing = 0;
       this.targetBearing = 0;
@@ -120,6 +134,7 @@
       this.parallaxX = 0;
       this.parallaxY = 0;
       this.pressure = 0;
+      this.currentDepthMeters = this.levelConfig.baseDepthMeters || 420;
       this.levelElapsed = 0;
       this.portalActive = false;
       this.portalCharge = 0;
@@ -176,6 +191,7 @@
       const { input, viewport } = context;
 
       this._updateEffects(dt);
+      this.depthEnv.update(dt);
 
       if (this.outcome !== null) {
         for (const star of this.stars) {
@@ -316,7 +332,7 @@
       }
       this.inHazardAlert = hazardActive;
 
-      if (hazardActive && this._hazardBuzzCooldown <= 0 && cfg.hasPressureGauge && !this.portalActive) {
+      if (hazardActive && this._hazardBuzzCooldown <= 0 && cfg.hasPressureGauge && cfg.id >= 3 && !this.portalActive) {
         this._hazardBuzzCooldown = 1.25;
         if (this.soundCue) {
           this.soundCue.playHazardBuzz();
@@ -358,9 +374,12 @@
       if (cfg.hasPressureGauge && !this.portalActive) {
         let rate = cfg.pressureRate;
         if (hazardActive) {
-          rate += 5.0;
+          rate += cfg.id === 2 ? 2.0 : 5.0;
         }
         this.pressure = Math.min(100, this.pressure + rate * dt);
+        this.currentDepthMeters = Math.round(
+          (cfg.baseDepthMeters || 420) + this.pressure * 3.2 + Math.sin(this.levelElapsed * 0.6) * 6
+        );
         if (this.pressure >= 100) {
           this.outcome = "failed";
           this._emitMetrics();
@@ -537,9 +556,14 @@
       const { ctx, viewport } = renderer;
       const { state, engine } = context;
 
-      this._drawBackdropGlow(ctx, viewport);
+      if (this.depthEnv.enabled) {
+        this.depthEnv.renderBackdrop(ctx, viewport, this.parallaxX, this.parallaxY);
+      } else {
+        this._drawBackdropGlow(ctx, viewport);
+      }
       this._drawStarfield(ctx, viewport);
       this._drawPlanisphere(ctx, viewport, state.elapsedTime);
+      this.depthEnv.renderDepthFog(ctx, viewport);
       this._drawTargetDiagramCard(ctx, viewport, state.elapsedTime);
 
       if (this.flashAlpha > 0) {
@@ -1014,7 +1038,7 @@
 
       const pattern = this.recognizer.currentPattern;
       const cardX = 20;
-      const cardY = 76;
+      const cardY = viewport.width < 1120 ? 102 : 76;
       const cardW = 176;
       const cardH = 186;
 
@@ -1294,6 +1318,7 @@
       this.onMetrics({
         bearingDeg,
         zoom: this.zoom,
+        puzzleNumber: rec ? Math.min(rec.totalCount, rec.activeIndex + 1) : 1,
         constellationsCompleted: rec ? rec.completedCount : 0,
         totalConstellations: rec ? rec.totalCount : 0,
         constellationName: pattern ? pattern.name : "",
@@ -1301,6 +1326,7 @@
         inAlignmentZone: rec ? rec.inAlignmentZone : false,
         pressure: this.pressure,
         hasPressureGauge: this.levelConfig.hasPressureGauge,
+        depthMeters: this.currentDepthMeters,
         portalActive: this.portalActive,
         portalCharge: this.portalCharge,
         hasPortalCore: this.levelConfig.hasPortalCore,

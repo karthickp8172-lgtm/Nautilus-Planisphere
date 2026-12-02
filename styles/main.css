@@ -97,11 +97,16 @@ body {
 
 .hud-metrics {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 16px;
+  gap: 8px 14px;
   font-size: 0.8rem;
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);
+}
+
+#hud-depth {
+  color: #7ac9ff;
 }
 
 .hud-menu-btn {

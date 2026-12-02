@@ -12,8 +12,10 @@
     const fpsEl = document.getElementById("hud-fps");
     const statusEl = document.getElementById("hud-status");
     const levelEl = document.getElementById("hud-level");
+    const puzzleEl = document.getElementById("hud-puzzle");
     const objectiveEl = document.getElementById("hud-objective");
     const alignEl = document.getElementById("hud-align");
+    const depthEl = document.getElementById("hud-depth");
     const pressureEl = document.getElementById("hud-pressure");
     const coordsEl = document.getElementById("hud-coords");
     const zoomEl = document.getElementById("hud-zoom");
@@ -46,6 +48,7 @@
       onMetrics: ({
         bearingDeg,
         zoom,
+        puzzleNumber,
         constellationsCompleted,
         totalConstellations,
         constellationName,
@@ -53,6 +56,7 @@
         inAlignmentZone,
         pressure,
         hasPressureGauge,
+        depthMeters,
         portalActive,
         portalCharge,
       }) => {
@@ -62,12 +66,13 @@
         if (zoomEl) {
           zoomEl.textContent = `Zoom: ${zoom.toFixed(2)}×`;
         }
+        if (puzzleEl) {
+          puzzleEl.textContent = portalActive
+            ? `Portal: ${Math.round(portalCharge * 100)}%`
+            : `Puzzle: ${puzzleNumber}/${totalConstellations}`;
+        }
         if (objectiveEl) {
-          if (portalActive) {
-            objectiveEl.textContent = `Portal: ${Math.round(portalCharge * 100)}%`;
-          } else {
-            objectiveEl.textContent = `Constellations: ${constellationsCompleted}/${totalConstellations}`;
-          }
+          objectiveEl.textContent = `Cleared: ${constellationsCompleted}/${totalConstellations}`;
         }
         if (alignEl) {
           if (portalActive) {
@@ -78,6 +83,9 @@
             alignEl.textContent = `Match: ${alignmentPct}%`;
           }
           alignEl.classList.toggle("is-locked-zone", Boolean(inAlignmentZone || portalActive));
+        }
+        if (depthEl) {
+          depthEl.textContent = `Depth: ${Math.round(depthMeters).toLocaleString()} m`;
         }
         if (pressureEl) {
           pressureEl.classList.toggle("is-hidden", !hasPressureGauge);

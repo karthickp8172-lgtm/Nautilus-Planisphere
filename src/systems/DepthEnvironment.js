@@ -1,0 +1,251 @@
+(function (root) {
+  "use strict";
+
+  const Nautilus = (root.Nautilus = root.Nautilus || {});
+  const TWO_PI = Math.PI * 2;
+
+  const DENSITY_MAP = {
+    low: { motes: 26, bubbles: 14 },
+    medium: { motes: 48, bubbles: 24 },
+    high: { motes: 76, bubbles: 36 },
+  };
+
+  /**
+   * Deep underwater environment renderer for Crushing Depths (Level 2+) featuring
+   * blue-to-dark-navy depth gradients, cyan bioluminescent lighting, floating particles,
+   * and atmospheric depth fog.
+   */
+  class DepthEnvironment {
+    constructor() {
+      this.motes = [];
+      this.bubbles = [];
+      this.rays = [];
+      this.density = "high";
+      this.bioluminescence = true;
+      this.enabled = false;
+    }
+
+    /**
+     * @param {{ enabled: boolean, density?: string, bioluminescence?: boolean }} options
+     */
+    configure({ enabled, density = "high", bioluminescence = true }) {
+      const densityChanged = density !== this.density;
+      this.enabled = Boolean(enabled);
+      this.density = density;
+      this.bioluminescence = Boolean(bioluminescence);
+
+      if (this.enabled && (this.motes.length === 0 || densityChanged)) {
+        this._rebuildParticles();
+      }
+      if (this.enabled && this.rays.length === 0) {
+        this._initRays();
+      }
+    }
+
+    /**
+     * @param {number} dt
+     */
+    update(dt) {
+      if (!this.enabled) return;
+
+      for (const ray of this.rays) {
+        ray.phase += ray.speed * dt;
+      }
+
+      for (const mote of this.motes) {
+        mote.nx += mote.vx * dt;
+        mote.ny += mote.vy * dt;
+        mote.phase += mote.pulseSpeed * dt;
+
+        if (mote.nx < -0.04) mote.nx = 1.04;
+        if (mote.nx > 1.04) mote.nx = -0.04;
+        if (mote.ny < -0.04) mote.ny = 1.04;
+        if (mote.ny > 1.04) mote.ny = -0.04;
+      }
+
+      for (const bubble of this.bubbles) {
+        bubble.ny -= bubble.riseSpeed * dt;
+        bubble.swayPhase += bubble.swaySpeed * dt;
+        if (bubble.ny < -0.05) {
+          bubble.ny = 1.06;
+          bubble.nx = Math.random();
+        }
+      }
+    }
+
+    /**
+     * Renders deep blue-to-dark-navy gradient, bioluminescent shafts, and drifting particles.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {object} viewport
+     * @param {number} parallaxX
+     * @param {number} parallaxY
+     */
+    renderBackdrop(ctx, viewport, parallaxX, parallaxY) {
+      if (!this.enabled) return;
+
+      // Smooth blue-to-dark-navy underwater depth gradient
+      const depthGrad = ctx.createLinearGradient(0, 0, 0, viewport.height);
+      depthGrad.addColorStop(0, "#0b345c");
+      depthGrad.addColorStop(0.35, "#06213d");
+      depthGrad.addColorStop(0.72, "#031224");
+      depthGrad.addColorStop(1, "#010712");
+      ctx.fillStyle = depthGrad;
+      ctx.fillRect(0, 0, viewport.width, viewport.height);
+
+      // Subtle cyan bioluminescent ambient glow
+      if (this.bioluminescence) {
+        const bioGlow = ctx.createRadialGradient(
+          viewport.centerX - parallaxX * 0.4,
+          viewport.centerY * 0.85 - parallaxY * 0.4,
+          16,
+          viewport.centerX,
+          viewport.centerY,
+          Math.max(viewport.width, viewport.height) * 0.56
+        );
+        bioGlow.addColorStop(0, "rgba(78, 242, 228, 0.13)");
+        bioGlow.addColorStop(0.45, "rgba(42, 145, 212, 0.08)");
+        bioGlow.addColorStop(1, "rgba(1, 7, 18, 0)");
+        ctx.fillStyle = bioGlow;
+        ctx.fillRect(0, 0, viewport.width, viewport.height);
+      }
+
+      // Soft underwater depth light shafts
+      ctx.save();
+      for (const ray of this.rays) {
+        const topX = ray.xFrac * viewport.width + Math.sin(ray.phase) * 26 - parallaxX * 0.2;
+        const bottomX = topX + viewport.height * ray.tilt;
+        const rayGrad = ctx.createLinearGradient(topX, 0, bottomX, viewport.height * 0.85);
+        const alpha = this.bioluminescence ? 0.065 : 0.03;
+        rayGrad.addColorStop(0, `rgba(78, 242, 228, ${alpha})`);
+        rayGrad.addColorStop(0.55, `rgba(56, 152, 218, ${alpha * 0.45})`);
+        rayGrad.addColorStop(1, "rgba(1, 7, 18, 0)");
+
+        ctx.fillStyle = rayGrad;
+        ctx.beginPath();
+        ctx.moveTo(topX - ray.topW * 0.5, 0);
+        ctx.lineTo(topX + ray.topW * 0.5, 0);
+        ctx.lineTo(bottomX + ray.bottomW * 0.5, viewport.height * 0.88);
+        ctx.lineTo(bottomX - ray.bottomW * 0.5, viewport.height * 0.88);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // Floating underwater motes & rising micro-bubbles
+      ctx.save();
+      for (const mote of this.motes) {
+        const pulse = 0.5 + 0.5 * Math.sin(mote.phase);
+        const alpha = (this.bioluminescence ? 0.18 + pulse * 0.45 : 0.12 + pulse * 0.22);
+        const x = mote.nx * viewport.width - parallaxX * mote.depth;
+        const y = mote.ny * viewport.height - parallaxY * mote.depth;
+
+        if (this.bioluminescence && pulse > 0.5) {
+          ctx.globalAlpha = alpha * 0.26;
+          ctx.fillStyle = mote.tint;
+          ctx.beginPath();
+          ctx.arc(x, y, mote.radius * 2.8, 0, TWO_PI);
+          ctx.fill();
+        }
+
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = mote.tint;
+        ctx.beginPath();
+        ctx.arc(x, y, mote.radius, 0, TWO_PI);
+        ctx.fill();
+      }
+
+      for (const bubble of this.bubbles) {
+        const sway = Math.sin(bubble.swayPhase) * bubble.swayAmp;
+        const x = bubble.nx * viewport.width + sway - parallaxX * bubble.depth;
+        const y = bubble.ny * viewport.height - parallaxY * bubble.depth;
+
+        ctx.globalAlpha = bubble.alpha;
+        ctx.strokeStyle = "rgba(154, 232, 255, 0.65)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(x, y, bubble.radius, 0, TWO_PI);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    /**
+     * Renders subtle depth fog & crushing-abyss vignette around the edges.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {object} viewport
+     */
+    renderDepthFog(ctx, viewport) {
+      if (!this.enabled) return;
+
+      const fogGrad = ctx.createLinearGradient(0, viewport.height * 0.58, 0, viewport.height);
+      fogGrad.addColorStop(0, "rgba(2, 10, 22, 0)");
+      fogGrad.addColorStop(1, "rgba(1, 6, 16, 0.56)");
+      ctx.fillStyle = fogGrad;
+      ctx.fillRect(0, viewport.height * 0.58, viewport.width, viewport.height * 0.42);
+
+      const vignette = ctx.createRadialGradient(
+        viewport.centerX,
+        viewport.centerY,
+        Math.min(viewport.width, viewport.height) * 0.32,
+        viewport.centerX,
+        viewport.centerY,
+        Math.max(viewport.width, viewport.height) * 0.78
+      );
+      vignette.addColorStop(0, "rgba(2, 10, 22, 0)");
+      vignette.addColorStop(1, "rgba(1, 5, 14, 0.58)");
+      ctx.fillStyle = vignette;
+      ctx.fillRect(0, 0, viewport.width, viewport.height);
+    }
+
+    _rebuildParticles() {
+      const counts = DENSITY_MAP[this.density] || DENSITY_MAP.high;
+      const tints = ["#4ef2e4", "#46b8ff", "#8defff"];
+
+      this.motes = [];
+      for (let i = 0; i < counts.motes; i += 1) {
+        this.motes.push({
+          nx: Math.random(),
+          ny: Math.random(),
+          depth: 0.25 + Math.random() * 0.85,
+          radius: 0.8 + Math.random() * 1.8,
+          vx: (Math.random() - 0.5) * 0.012,
+          vy: (Math.random() - 0.5) * 0.01 - 0.003,
+          phase: Math.random() * TWO_PI,
+          pulseSpeed: 1.0 + Math.random() * 2.2,
+          tint: tints[i % tints.length],
+        });
+      }
+
+      this.bubbles = [];
+      for (let i = 0; i < counts.bubbles; i += 1) {
+        this.bubbles.push({
+          nx: Math.random(),
+          ny: Math.random(),
+          depth: 0.3 + Math.random() * 0.7,
+          radius: 1.2 + Math.random() * 2.8,
+          riseSpeed: 0.018 + Math.random() * 0.04,
+          swayPhase: Math.random() * TWO_PI,
+          swaySpeed: 1.0 + Math.random() * 1.6,
+          swayAmp: 3 + Math.random() * 7,
+          alpha: 0.14 + Math.random() * 0.26,
+        });
+      }
+    }
+
+    _initRays() {
+      this.rays = [];
+      for (let i = 0; i < 4; i += 1) {
+        this.rays.push({
+          xFrac: 0.18 + i * 0.22,
+          topW: 40 + (i % 2) * 28,
+          bottomW: 150 + (i % 2) * 55,
+          tilt: -0.14 + i * 0.08,
+          phase: i * 1.25,
+          speed: 0.32 + i * 0.08,
+        });
+      }
+    }
+  }
+
+  Nautilus.DepthEnvironment = DepthEnvironment;
+})(globalThis);
