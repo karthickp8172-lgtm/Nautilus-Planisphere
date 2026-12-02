@@ -23,6 +23,7 @@
       this.density = "high";
       this.bioluminescence = true;
       this.enabled = false;
+      this._waveTime = 0;
     }
 
     /**
@@ -44,17 +45,21 @@
 
     /**
      * @param {number} dt
+     * @param {number} [surgeIntensity=0]
      */
-    update(dt) {
+    update(dt, surgeIntensity = 0) {
       if (!this.enabled) return;
 
+      this._waveTime += dt * (1 + surgeIntensity * 1.6);
+      const speedBoost = 1 + surgeIntensity * 1.35;
+
       for (const ray of this.rays) {
-        ray.phase += ray.speed * dt;
+        ray.phase += ray.speed * speedBoost * dt;
       }
 
       for (const mote of this.motes) {
-        mote.nx += mote.vx * dt;
-        mote.ny += mote.vy * dt;
+        mote.nx += mote.vx * speedBoost * dt;
+        mote.ny += mote.vy * speedBoost * dt;
         mote.phase += mote.pulseSpeed * dt;
 
         if (mote.nx < -0.04) mote.nx = 1.04;
@@ -64,8 +69,8 @@
       }
 
       for (const bubble of this.bubbles) {
-        bubble.ny -= bubble.riseSpeed * dt;
-        bubble.swayPhase += bubble.swaySpeed * dt;
+        bubble.ny -= bubble.riseSpeed * speedBoost * dt;
+        bubble.swayPhase += bubble.swaySpeed * speedBoost * dt;
         if (bubble.ny < -0.05) {
           bubble.ny = 1.06;
           bubble.nx = Math.random();
@@ -195,6 +200,81 @@
       vignette.addColorStop(1, "rgba(1, 5, 14, 0.58)");
       ctx.fillStyle = vignette;
       ctx.fillRect(0, 0, viewport.width, viewport.height);
+    }
+
+    /**
+     * Renders subtle underwater distortion ripples during pressure surges,
+     * screen-edge warning/critical vignettes, and cyan safe-recovery pulse.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {object} viewport
+     * @param {{
+     *   pressureState: string,
+     *   surgePhase: string,
+     *   surgeIntensity: number,
+     *   stabilizePulse: number,
+     * }} fx
+     */
+    renderPressureEffects(ctx, viewport, { pressureState, surgePhase, surgeIntensity, stabilizePulse }) {
+      // Subtle underwater refraction / distortion wave bands during surge
+      if (this.enabled && surgeIntensity > 0.04) {
+        ctx.save();
+        const bandCount = 7;
+        const stepY = viewport.height / (bandCount + 1);
+        ctx.lineWidth = 1.4;
+        for (let i = 1; i <= bandCount; i += 1) {
+          const baseY = stepY * i;
+          const alpha = surgeIntensity * (0.045 + 0.03 * Math.sin(this._waveTime * 2 + i));
+          ctx.strokeStyle = `rgba(110, 224, 255, ${Math.max(0, alpha)})`;
+          ctx.beginPath();
+          for (let x = 0; x <= viewport.width; x += 36) {
+            const waveY =
+              baseY +
+              Math.sin(x * 0.012 + this._waveTime * 3.2 + i * 0.9) * (4 + surgeIntensity * 7);
+            if (x === 0) ctx.moveTo(x, waveY);
+            else ctx.lineTo(x, waveY);
+          }
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // Screen-edge warning / critical / surge border pulse
+      const isSurge = surgePhase === "active" || surgePhase === "warning";
+      if (pressureState !== "safe" || isSurge) {
+        const pulse = 0.5 + 0.5 * Math.sin(this._waveTime * (pressureState === "critical" ? 7 : 4));
+        const isCritOrActive = pressureState === "critical" || surgePhase === "active";
+        const edgeAlpha = isCritOrActive ? 0.18 + pulse * 0.16 : 0.1 + pulse * 0.1;
+        const rgb = isCritOrActive ? "255, 86, 102" : "255, 184, 92";
+
+        const edgeGrad = ctx.createRadialGradient(
+          viewport.centerX,
+          viewport.centerY,
+          Math.min(viewport.width, viewport.height) * 0.36,
+          viewport.centerX,
+          viewport.centerY,
+          Math.max(viewport.width, viewport.height) * 0.72
+        );
+        edgeGrad.addColorStop(0, `rgba(${rgb}, 0)`);
+        edgeGrad.addColorStop(1, `rgba(${rgb}, ${edgeAlpha})`);
+        ctx.fillStyle = edgeGrad;
+        ctx.fillRect(0, 0, viewport.width, viewport.height);
+      }
+
+      // Safe-pressure stabilization recovery glow
+      if (stabilizePulse > 0.01) {
+        const safeGrad = ctx.createRadialGradient(
+          viewport.centerX,
+          viewport.centerY,
+          Math.min(viewport.width, viewport.height) * 0.35,
+          viewport.centerX,
+          viewport.centerY,
+          Math.max(viewport.width, viewport.height) * 0.75
+        );
+        safeGrad.addColorStop(0, "rgba(78, 242, 228, 0)");
+        safeGrad.addColorStop(1, `rgba(78, 242, 228, ${stabilizePulse * 0.22})`);
+        ctx.fillStyle = safeGrad;
+        ctx.fillRect(0, 0, viewport.width, viewport.height);
+      }
     }
 
     _rebuildParticles() {

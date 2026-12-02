@@ -494,13 +494,104 @@ body {
   display: none !important;
 }
 
+#hud-pressure.is-safe {
+  color: #6df5b2;
+}
+
 #hud-pressure.is-warning {
   color: #ffb85c;
+  animation: pulseWarn 1.3s ease-in-out infinite;
 }
 
 #hud-pressure.is-critical {
   color: #ff6b6b;
   font-weight: 700;
+  animation: pulseCrit 0.75s ease-in-out infinite;
+}
+
+#hud-pressure.is-stabilized {
+  color: #4ef2e4;
+  text-shadow: 0 0 10px rgba(78, 242, 228, 0.75);
+}
+
+.hud-surge-alert {
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  border: 1px solid rgba(255, 184, 92, 0.65);
+  background: rgba(65, 36, 12, 0.72);
+  color: #ffc978;
+  animation: pulseWarn 0.95s ease-in-out infinite;
+}
+
+.hud-surge-alert.is-active {
+  border-color: rgba(255, 92, 108, 0.85);
+  background: rgba(78, 14, 24, 0.82);
+  color: #ff808e;
+  animation: pulseCrit 0.65s ease-in-out infinite;
+}
+
+.hud-surge-alert.is-relief {
+  border-color: rgba(78, 242, 228, 0.65);
+  background: rgba(10, 46, 56, 0.78);
+  color: #4ef2e4;
+  animation: none;
+}
+
+.hud-vent-btn {
+  pointer-events: auto;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(78, 242, 228, 0.45);
+  background: rgba(9, 34, 52, 0.88);
+  color: #4ef2e4;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+}
+
+.hud-vent-btn:hover:not(:disabled) {
+  background: rgba(16, 62, 86, 0.95);
+  box-shadow: 0 0 12px var(--cyan-glow);
+}
+
+.hud-vent-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+  border-color: rgba(142, 169, 199, 0.3);
+  color: var(--text-muted);
+}
+
+.app-shell.is-in-menu .hud-vent-btn {
+  pointer-events: none;
+}
+
+@keyframes pulseWarn {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.65;
+  }
+}
+
+@keyframes pulseCrit {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.72;
+    transform: scale(1.03);
+  }
 }
 
 #hud-align.is-locked-zone {

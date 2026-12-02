@@ -46,6 +46,7 @@
 
       this.recognizer = null;
       this.depthEnv = new Nautilus.DepthEnvironment();
+      this.pressureSystem = new Nautilus.PressureSystem();
 
       this.stars = [];
       this.depthZones = [];
@@ -120,6 +121,7 @@
 
       this._generateStars(this._starCountForDensity());
       this._buildLevelHazards();
+      this.pressureSystem.configure(this.levelConfig);
       this.depthEnv.configure({
         enabled: Boolean(this.levelConfig.hasDepthAtmosphere),
         density: this._density,
@@ -133,7 +135,7 @@
       this.targetZoom = 1;
       this.parallaxX = 0;
       this.parallaxY = 0;
-      this.pressure = 0;
+      this.pressure = this.pressureSystem.pressure;
       this.currentDepthMeters = this.levelConfig.baseDepthMeters || 420;
       this.levelElapsed = 0;
       this.portalActive = false;
@@ -191,13 +193,17 @@
       const { input, viewport } = context;
 
       this._updateEffects(dt);
-      this.depthEnv.update(dt);
+      this.depthEnv.update(dt, this.pressureSystem.surgeIntensity);
 
       if (this.outcome !== null) {
         for (const star of this.stars) {
           star.phase += star.twinkleSpeed * dt;
         }
         return;
+      }
+
+      if (input.wasKeyPressed("KeyV")) {
+        this.triggerEmergencyVent();
       }
 
       this.levelElapsed += dt;
@@ -302,6 +308,30 @@
     }
 
     /**
+     * Triggers emergency pressure vent purge (-20% pressure) when off cooldown.
+     * @returns {boolean}
+     */
+    triggerEmergencyVent() {
+      if (this.outcome !== null || this.portalActive) return false;
+      const vented = this.pressureSystem.triggerManualVent();
+      if (!vented) return false;
+
+      this.pressure = this.pressureSystem.pressure;
+      this.callouts.push({
+        angle: ZENITH_ANGLE,
+        ringFrac: 0.48,
+        text: "PRESSURE VENTED (-20%)",
+        life: 0,
+        maxLife: 1.2,
+      });
+      if (this.soundCue) {
+        this.soundCue.playPressureStabilized();
+      }
+      this._emitMetrics();
+      return true;
+    }
+
+    /**
      * @param {number} dt
      * @param {object} input
      * @param {boolean} pointerDragging
@@ -370,17 +400,56 @@
         }
       }
 
-      // Pressure accumulation on Levels 2–5 (paused once portal begins opening)
-      if (cfg.hasPressureGauge && !this.portalActive) {
-        let rate = cfg.pressureRate;
-        if (hazardActive) {
-          rate += cfg.id === 2 ? 2.0 : 5.0;
-        }
-        this.pressure = Math.min(100, this.pressure + rate * dt);
+      // Dynamic pressure system on Levels 2–5
+      if (cfg.hasPressureGauge) {
+        const pEvents = this.pressureSystem.update(dt, {
+          hazardActive,
+          inAlignmentZone: this.recognizer ? this.recognizer.inAlignmentZone : false,
+          portalActive: this.portalActive,
+        });
+        this.pressure = this.pressureSystem.pressure;
         this.currentDepthMeters = Math.round(
           (cfg.baseDepthMeters || 420) + this.pressure * 3.2 + Math.sin(this.levelElapsed * 0.6) * 6
         );
-        if (this.pressure >= 100) {
+
+        if (pEvents.surgeWarningStarted) {
+          this.callouts.push({
+            angle: ZENITH_ANGLE,
+            ringFrac: 0.52,
+            text: "PRESSURE SURGE INCOMING",
+            life: 0,
+            maxLife: 1.5,
+          });
+          if (this.soundCue) this.soundCue.playPressureWarning();
+        }
+        if (pEvents.surgeStarted) {
+          this.callouts.push({
+            angle: ZENITH_ANGLE,
+            ringFrac: 0.44,
+            text: "PRESSURE SURGE ACTIVE",
+            life: 0,
+            maxLife: 1.4,
+          });
+          if (this.soundCue) this.soundCue.playPressureSurge();
+        }
+        if (pEvents.stateChanged) {
+          if (pEvents.newState === "warning" && this.soundCue) {
+            this.soundCue.playPressureWarning();
+          } else if (pEvents.newState === "critical" && this.soundCue) {
+            this.soundCue.playPressureCritical();
+          } else if (pEvents.recoveredToSafe) {
+            this.callouts.push({
+              angle: ZENITH_ANGLE,
+              ringFrac: 0.42,
+              text: "PRESSURE STABILIZED",
+              life: 0,
+              maxLife: 1.3,
+            });
+            if (this.soundCue) this.soundCue.playPressureStabilized();
+          }
+        }
+
+        if (pEvents.breached) {
           this.outcome = "failed";
           this._emitMetrics();
           if (this.soundCue) {
@@ -390,7 +459,7 @@
             this.onLevelFailed({
               level: this.currentLevel,
               sectorName: this.sectorName,
-              reason: "Abyssal hull pressure reached 100% before constellation recognition finished.",
+              reason: "Abyssal hull pressure remained at 100% critical overload too long.",
             });
           }
           return;
@@ -412,8 +481,11 @@
      * @param {object} pattern
      */
     _onConstellationRecognized(pattern) {
+      let stabilizedByMatch = false;
       if (this.levelConfig.hasPressureGauge) {
-        this.pressure = Math.max(0, this.pressure - 28);
+        const { recoveredToSafe } = this.pressureSystem.reducePressure(28);
+        this.pressure = this.pressureSystem.pressure;
+        stabilizedByMatch = recoveredToSafe;
       }
 
       this.flashAlpha = 0.28;
@@ -441,6 +513,9 @@
 
       if (this.soundCue) {
         this.soundCue.playConstellationComplete();
+        if (stabilizedByMatch) {
+          this.soundCue.playPressureStabilized();
+        }
       }
       this._emitMetrics();
     }
@@ -564,6 +639,12 @@
       this._drawStarfield(ctx, viewport);
       this._drawPlanisphere(ctx, viewport, state.elapsedTime);
       this.depthEnv.renderDepthFog(ctx, viewport);
+      this.depthEnv.renderPressureEffects(ctx, viewport, {
+        pressureState: this.pressureSystem.state,
+        surgePhase: this.pressureSystem.surgePhase,
+        surgeIntensity: this.pressureSystem.surgeIntensity,
+        stabilizePulse: this.pressureSystem.stabilizePulse,
+      });
       this._drawTargetDiagramCard(ctx, viewport, state.elapsedTime);
 
       if (this.flashAlpha > 0) {
@@ -1252,42 +1333,67 @@
      * @param {object} viewport
      */
     _drawPressureGauge(ctx, viewport) {
+      const ps = this.pressureSystem;
       const x = 24;
-      const y = viewport.height - 84;
-      const w = 180;
+      const y = viewport.height - 96;
+      const w = 224;
       const h = 10;
-      const pct = Math.max(0, Math.min(1, this.pressure / 100));
+      const pct = Math.max(0, Math.min(1, ps.pressure / 100));
+      const isCrit = ps.state === "critical" || ps.surgePhase === "active";
+      const isWarn = ps.state === "warning" || ps.surgePhase === "warning";
 
       ctx.save();
-      ctx.fillStyle = "rgba(5, 14, 27, 0.78)";
-      ctx.strokeStyle = this.inHazardAlert
-        ? "rgba(255, 107, 107, 0.75)"
-        : "rgba(78, 242, 228, 0.35)";
-      ctx.lineWidth = 1;
+      ctx.fillStyle = "rgba(5, 14, 27, 0.84)";
+      ctx.strokeStyle = isCrit
+        ? "rgba(255, 92, 108, 0.85)"
+        : isWarn
+          ? "rgba(255, 184, 92, 0.72)"
+          : "rgba(78, 242, 228, 0.4)";
+      ctx.lineWidth = 1.2;
       ctx.beginPath();
       if (ctx.roundRect) {
-        ctx.roundRect(x - 10, y - 24, w + 20, 46, 8);
+        ctx.roundRect(x - 10, y - 26, w + 20, 64, 8);
       } else {
-        ctx.rect(x - 10, y - 24, w + 20, 46);
+        ctx.rect(x - 10, y - 26, w + 20, 64);
       }
       ctx.fill();
       ctx.stroke();
 
-      ctx.font = '600 11px "Segoe UI", system-ui, sans-serif';
-      ctx.fillStyle = this.inHazardAlert ? "#ff7b7b" : "#9ec4e6";
+      ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
+      ctx.fillStyle = isCrit ? "#ff7b89" : isWarn ? "#ffc978" : "#7eeae0";
       ctx.fillText(
-        this.inHazardAlert
-          ? `HULL PRESSURE: ${Math.round(this.pressure)}% (HAZARD!)`
-          : `HULL PRESSURE: ${Math.round(this.pressure)}%`,
+        `HULL PRESSURE: ${Math.round(ps.pressure)}% [${ps.state.toUpperCase()}]`,
         x,
-        y - 8
+        y - 10
       );
 
       ctx.fillStyle = "rgba(142, 169, 199, 0.2)";
       ctx.fillRect(x, y, w, h);
 
-      ctx.fillStyle = pct > 0.75 ? "#ff5c6c" : pct > 0.45 ? "#ffb85c" : "#4ef2e4";
+      ctx.fillStyle = isCrit ? "#ff5c6c" : isWarn ? "#ffb85c" : "#4ef2e4";
       ctx.fillRect(x, y, w * pct, h);
+
+      ctx.font = '600 10.5px "Segoe UI", system-ui, sans-serif';
+      let subline = ps.canVent
+        ? "Emergency Vent Ready [Press V]"
+        : `Vent Cooldown: ${Math.ceil(ps.ventCooldown)}s`;
+      if (ps.criticalBreachTimer > 0) {
+        const rem = Math.max(0, ps.criticalBreachGrace - ps.criticalBreachTimer);
+        subline = `CRITICAL! BREACH IN ${rem.toFixed(1)}s — VENT [V]`;
+        ctx.fillStyle = "#ff7b89";
+      } else if (ps.surgePhase === "warning") {
+        subline = `SURGE INCOMING (${ps.surgeTimer.toFixed(1)}s) — STAY STEADY`;
+        ctx.fillStyle = "#ffc978";
+      } else if (ps.surgePhase === "active") {
+        subline = `SURGE ACTIVE (${ps.surgeTimer.toFixed(1)}s) — ${ps.canVent ? "PRESS V TO VENT" : "HOLD FAST"}`;
+        ctx.fillStyle = "#ff7b89";
+      } else if (ps.surgePhase === "relief") {
+        subline = "POST-SURGE STABILIZATION (-2.2%/s)";
+        ctx.fillStyle = "#4ef2e4";
+      } else {
+        ctx.fillStyle = ps.canVent ? "#7eeae0" : "#8ea9c7";
+      }
+      ctx.fillText(subline, x, y + 25);
       ctx.restore();
     }
 
@@ -1324,7 +1430,13 @@
         constellationName: pattern ? pattern.name : "",
         alignmentPct: rec ? rec.alignmentPct : 100,
         inAlignmentZone: rec ? rec.inAlignmentZone : false,
-        pressure: this.pressure,
+        pressure: this.pressureSystem.pressure,
+        pressureState: this.pressureSystem.state,
+        surgePhase: this.pressureSystem.surgePhase,
+        surgeTimer: this.pressureSystem.surgeTimer,
+        canVent: this.pressureSystem.canVent,
+        ventCooldown: this.pressureSystem.ventCooldown,
+        stabilizePulse: this.pressureSystem.stabilizePulse,
         hasPressureGauge: this.levelConfig.hasPressureGauge,
         depthMeters: this.currentDepthMeters,
         portalActive: this.portalActive,

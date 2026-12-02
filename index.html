@@ -16,6 +16,7 @@
   <script defer src="./src/state/ProgressStore.js"></script>
   <script defer src="./src/systems/ConstellationRecognizer.js"></script>
   <script defer src="./src/systems/DepthEnvironment.js"></script>
+  <script defer src="./src/systems/PressureSystem.js"></script>
   <script defer src="./src/scenes/MenuBackdropScene.js"></script>
   <script defer src="./src/scenes/PlanisphereScene.js"></script>
   <script defer src="./src/ui/MenuController.js"></script>
@@ -36,7 +37,9 @@
         <span id="hud-objective">Cleared: 0/2</span>
         <span id="hud-align">Match: 0%</span>
         <span id="hud-depth">Depth: 420 m</span>
-        <span id="hud-pressure" class="is-hidden">Pressure: 0%</span>
+        <span id="hud-pressure" class="is-hidden">Pressure: 0% [SAFE]</span>
+        <span id="hud-surge-alert" class="hud-surge-alert is-hidden">SURGE INCOMING</span>
+        <button id="hud-vent-btn" class="hud-vent-btn is-hidden" type="button">Vent [V]</button>
         <span id="hud-fps">FPS: --</span>
         <span id="hud-coords">Bearing: 0.0°</span>
         <span id="hud-zoom">Zoom: 1.00×</span>
@@ -48,6 +51,7 @@
       <span>Drag Wheel: Rotate Star-Wheel</span>
       <span>A/D or &larr;/&rarr; (+Shift): Rotate / Fine</span>
       <span>E / Enter: Quick Lock</span>
+      <span>V: Vent Pressure</span>
       <span>Wheel / W / S: Zoom</span>
       <span>Space: Pause</span>
       <span>Esc: Menu</span>

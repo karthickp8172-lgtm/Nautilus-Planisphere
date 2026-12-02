@@ -164,6 +164,26 @@
       this._playTone(145, 110, 0.14, 0.09, "sawtooth");
     }
 
+    playPressureWarning() {
+      this._playTone(392, 330, 0.16, 0.11, "triangle", 0);
+      this._playTone(392, 330, 0.16, 0.09, "triangle", 0.2);
+    }
+
+    playPressureSurge() {
+      this._playTone(130, 72, 0.45, 0.14, "sine", 0);
+      this._playTone(210, 140, 0.38, 0.08, "triangle", 0.05);
+    }
+
+    playPressureCritical() {
+      this._playTone(580, 440, 0.14, 0.12, "square", 0);
+      this._playTone(580, 440, 0.14, 0.1, "square", 0.18);
+    }
+
+    playPressureStabilized() {
+      this._playTone(440, 660, 0.18, 0.11, "sine", 0);
+      this._playTone(554.37, 880, 0.22, 0.09, "triangle", 0.08);
+    }
+
     /**
      * @param {number} startHz
      * @param {number} endHz
