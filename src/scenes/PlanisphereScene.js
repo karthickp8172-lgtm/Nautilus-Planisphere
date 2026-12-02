@@ -151,6 +151,7 @@
       this.survivalScore = 0;
       this.consecutivePuzzles = 0;
       this.survivalMultiplier = 1;
+      this.challengeStatusText = this.levelConfig.isSurvivalChallenge ? "Aligning" : "Active";
       this.survivalTimeRemaining = this.levelConfig.isSurvivalChallenge
         ? Number(this.levelConfig.survivalTimeLimitSec || 135)
         : null;
@@ -434,6 +435,7 @@
 
         if (result.misalignedAttempt) {
           this.flashAlpha = Math.max(this.flashAlpha, 0.12);
+          this.challengeStatusText = "Misaligned";
           let calloutText = "MISALIGNED — ADJUST DIAL";
           if (this.levelConfig.isSurvivalChallenge) {
             this.survivalMultiplier = 1;
@@ -452,6 +454,14 @@
           if (this.soundCue) {
             this.soundCue.playMisaligned();
           }
+        } else if (!this.recognizer.isCelebrating) {
+          if (result.inAlignmentZone) {
+            this.challengeStatusText = "Locking";
+          } else if (result.nearMissZone) {
+            this.challengeStatusText = "Near Miss";
+          } else {
+            this.challengeStatusText = "Aligning";
+          }
         }
 
         // Gentle magnetic snap-assist inside alignment zone
@@ -466,10 +476,21 @@
         }
 
         if (result.stageCompleted && !result.patternCompleted) {
+          const isSurv = Boolean(this.levelConfig.isSurvivalChallenge);
+          const stageRelief = isSurv ? 12 : 10;
           if (this.levelConfig.hasPressureGauge) {
-            this.pressureSystem.reducePressure(10);
+            this.pressureSystem.reducePressure(stageRelief);
             this.pressure = this.pressureSystem.pressure;
           }
+          let stagePts = 0;
+          if (isSurv) {
+            stagePts = Math.round(125 * this.survivalMultiplier);
+            this.survivalScore += stagePts;
+            if (this.survivalTimeRemaining !== null) {
+              this.survivalTimeRemaining = Math.min(180, this.survivalTimeRemaining + 4);
+            }
+          }
+          this.challengeStatusText = "Stage Locked";
           const curPat = this.recognizer.currentPattern;
           if (curPat && curPat.stars.length > 0) {
             this._spawnStarBurst(
@@ -478,13 +499,23 @@
               "#60b8ff",
               12
             );
+            if (isSurv && curPat.stars.length > 1) {
+              this._spawnStarBurst(
+                curPat.stars[1].angle,
+                curPat.stars[1].ringFrac,
+                "#c084fc",
+                10
+              );
+            }
           }
           this.callouts.push({
             angle: ZENITH_ANGLE,
             ringFrac: 0.38,
-            text: `STAGE ${this.recognizer.activeStageIndex}/${this.recognizer.stageCount} LOCKED — NEXT SEQUENCE`,
+            text: isSurv
+              ? `STAGE ${this.recognizer.activeStageIndex}/${this.recognizer.stageCount} LOCKED (+${stagePts} PTS • -${stageRelief}% P)`
+              : `STAGE ${this.recognizer.activeStageIndex}/${this.recognizer.stageCount} LOCKED — NEXT SEQUENCE`,
             life: 0,
-            maxLife: 1.25,
+            maxLife: 1.35,
           });
           if (this.soundCue) {
             this.soundCue.playStageLocked();
@@ -662,15 +693,20 @@
       }
 
       let gainedScore = 0;
+      let streakBonus = 0;
       if (this.levelConfig.isSurvivalChallenge) {
         this.consecutivePuzzles += 1;
         this.pressureSystem.setSurvivalTier(this.consecutivePuzzles);
         if (this.survivalTimeRemaining !== null) {
           this.survivalTimeRemaining = Math.min(180, this.survivalTimeRemaining + 8);
         }
-        gainedScore = Math.round(350 * this.survivalMultiplier + (100 - this.pressure) * 2);
+        streakBonus = this.consecutivePuzzles * 100;
+        gainedScore = Math.round(
+          350 * this.survivalMultiplier + (100 - this.pressure) * 2 + streakBonus
+        );
         this.survivalScore += gainedScore;
         this.survivalMultiplier = Math.min(4, this.survivalMultiplier + 0.5);
+        this.challengeStatusText = "Challenge Cleared";
       }
 
       this.flashAlpha = 0.28;
@@ -696,12 +732,14 @@
       });
 
       this.successBanner = {
-        title: `${pattern.name.toUpperCase()} RECOGNIZED`,
+        title: this.levelConfig.isSurvivalChallenge
+          ? `CHALLENGE ${this.consecutivePuzzles}/${this.recognizer.totalCount} CLEARED`
+          : `${pattern.name.toUpperCase()} RECOGNIZED`,
         subtitle: this.levelConfig.isSurvivalChallenge
-          ? `Streak ${this.consecutivePuzzles}/${this.recognizer.totalCount} • +${gainedScore} PTS • -${reliefAmount}% Pressure`
+          ? `+${gainedScore} PTS (+${streakBonus} Streak Bonus) • -${reliefAmount}% Pressure`
           : `Constellation ${this.recognizer.completedCount} of ${this.recognizer.totalCount} Complete`,
         life: 0,
-        maxLife: 1.8,
+        maxLife: 1.9,
       };
 
       if (this.soundCue) {
@@ -831,6 +869,7 @@
       }
 
       this.outcome = "won";
+      this.challengeStatusText = "All Cleared";
       this._emitMetrics();
       if (this.soundCue) {
         this.soundCue.playLevelWon();
@@ -842,6 +881,8 @@
           elapsed: this.levelElapsed,
           constellationsCompleted: this.recognizer.completedCount,
           totalConstellations: this.recognizer.totalCount,
+          stagesCompleted: this.recognizer.totalStagesCompleted,
+          totalStages: this.recognizer.totalStageCount,
           peakPressure: this.peakPressure,
           maxDepthMeters: this.maxDepthMeters,
           surgesSurvived: this.surgesSurvived,
@@ -854,6 +895,7 @@
 
     _triggerLevelFailed(reason) {
       this.outcome = "failed";
+      this.challengeStatusText = "Failed";
       this._emitMetrics();
       if (this.soundCue) {
         this.soundCue.playBack();
@@ -867,6 +909,8 @@
             elapsed: this.levelElapsed,
             constellationsCompleted: this.recognizer ? this.recognizer.completedCount : 0,
             totalConstellations: this.recognizer ? this.recognizer.totalCount : 0,
+            stagesCompleted: this.recognizer ? this.recognizer.totalStagesCompleted : 0,
+            totalStages: this.recognizer ? this.recognizer.totalStageCount : 0,
             peakPressure: this.peakPressure,
             maxDepthMeters: this.maxDepthMeters,
             surgesSurvived: this.surgesSurvived,
@@ -1898,6 +1942,9 @@
         puzzleNumber: rec ? Math.min(rec.totalCount, rec.activeIndex + 1) : 1,
         stageIndex: rec ? rec.activeStageIndex + 1 : 1,
         stageCount: rec ? rec.stageCount : 1,
+        totalStagesCompleted: rec ? rec.totalStagesCompleted : 0,
+        totalStageCount: rec ? rec.totalStageCount : 0,
+        challengeStatus: this.portalActive ? "Portal Active" : this.challengeStatusText,
         constellationsCompleted: rec ? rec.completedCount : 0,
         totalConstellations: rec ? rec.totalCount : 0,
         constellationName: pattern ? pattern.name : "",

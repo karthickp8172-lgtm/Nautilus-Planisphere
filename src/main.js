@@ -15,8 +15,10 @@
     const difficultyEl = document.getElementById("hud-difficulty");
     const puzzleEl = document.getElementById("hud-puzzle");
     const objectiveEl = document.getElementById("hud-objective");
+    const stagesEl = document.getElementById("hud-stages");
     const survivalScoreEl = document.getElementById("hud-survival-score");
     const timerEl = document.getElementById("hud-timer");
+    const challengeStatusEl = document.getElementById("hud-challenge-status");
     const alignEl = document.getElementById("hud-align");
     const depthEl = document.getElementById("hud-depth");
     const pressureEl = document.getElementById("hud-pressure");
@@ -73,6 +75,9 @@
         puzzleNumber,
         stageIndex,
         stageCount,
+        totalStagesCompleted,
+        totalStageCount,
+        challengeStatus,
         constellationsCompleted,
         totalConstellations,
         constellationName,
@@ -112,16 +117,23 @@
         }
         if (puzzleEl) {
           const stageSuffix = stageCount > 1 ? ` (S${stageIndex}/${stageCount})` : "";
+          const labelPrefix = isSurvivalChallenge ? "Challenge" : "Puzzle";
           puzzleEl.textContent = levelCompleted
             ? "Portal: 100%"
             : portalActive
               ? `Portal: ${Math.round(portalCharge * 100)}%`
-              : `Puzzle: ${puzzleNumber}/${totalConstellations}${stageSuffix}`;
+              : `${labelPrefix}: ${puzzleNumber}/${totalConstellations}${stageSuffix}`;
         }
         if (objectiveEl) {
           objectiveEl.textContent = isSurvivalChallenge
             ? `Streak: ${consecutivePuzzles || 0}/${totalConstellations}`
             : `Cleared: ${constellationsCompleted}/${totalConstellations}`;
+        }
+        if (stagesEl) {
+          stagesEl.classList.toggle("is-hidden", !isSurvivalChallenge);
+          if (isSurvivalChallenge) {
+            stagesEl.textContent = `Stages: ${totalStagesCompleted || 0}/${totalStageCount || 0}`;
+          }
         }
         if (survivalScoreEl) {
           survivalScoreEl.classList.toggle("is-hidden", !isSurvivalChallenge);
@@ -136,6 +148,12 @@
             const secs = Math.max(0, Math.ceil(survivalTimeRemaining));
             timerEl.textContent = `Time: ${secs}s`;
             timerEl.classList.toggle("is-low-time", secs <= 25 && !portalActive && !levelCompleted);
+          }
+        }
+        if (challengeStatusEl) {
+          challengeStatusEl.classList.toggle("is-hidden", !isSurvivalChallenge);
+          if (isSurvivalChallenge) {
+            challengeStatusEl.textContent = `Status: ${challengeStatus || "Aligning"}`;
           }
         }
         if (alignEl) {

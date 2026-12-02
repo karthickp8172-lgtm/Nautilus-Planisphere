@@ -1088,8 +1088,22 @@ body {
 }
 
 @media (max-width: 640px) {
+  .hud-bar {
+    padding: 8px 10px;
+    gap: 8px;
+  }
+
+  .hud-metrics {
+    gap: 6px 10px;
+    font-size: 0.72rem;
+  }
+
   .hud-controls {
     display: none;
+  }
+
+  .outcome-stats {
+    grid-template-columns: 1fr;
   }
 
   .setting-row {

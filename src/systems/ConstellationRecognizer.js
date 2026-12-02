@@ -29,6 +29,7 @@
       this.activeIndex = 0;
       this.activeStageIndex = 0;
       this.completedCount = 0;
+      this.totalStagesCompleted = 0;
       this.lockCharge = 0;
       this.inAlignmentZone = false;
       this.nearMissZone = false;
@@ -48,6 +49,14 @@
 
     get totalCount() {
       return this.patterns.length;
+    }
+
+    get totalStageCount() {
+      let sum = 0;
+      for (const p of this.patterns) {
+        sum += Array.isArray(p.stages) && p.stages.length > 0 ? p.stages.length : 1;
+      }
+      return sum;
     }
 
     get currentPattern() {
@@ -248,6 +257,7 @@
         this.lockCharge = Math.min(1, this.lockCharge + (dt / this.lockDuration) * rateFactor);
 
         if (this.lockCharge >= 1) {
+          this.totalStagesCompleted += 1;
           if (this.activeStageIndex + 1 < this.stageCount) {
             // Advance to next stage within the same multi-stage constellation
             stageCompleted = true;

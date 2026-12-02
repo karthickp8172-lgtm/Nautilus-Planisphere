@@ -321,11 +321,17 @@
           value: Number(stats.survivalScore || 0).toLocaleString(),
         });
       }
+      items.push({
+        label: cfg.isSurvivalChallenge ? "Consecutive Clears" : "Puzzles Cleared",
+        value: `${stats.constellationsCompleted || 0} / ${stats.totalConstellations || 0}`,
+      });
+      if (cfg.isSurvivalChallenge && typeof stats.stagesCompleted === "number") {
+        items.push({
+          label: "Completed Stages",
+          value: `${stats.stagesCompleted} / ${stats.totalStages || stats.stagesCompleted}`,
+        });
+      }
       items.push(
-        {
-          label: cfg.isSurvivalChallenge ? "Consecutive Clears" : "Puzzles Cleared",
-          value: `${stats.constellationsCompleted || 0} / ${stats.totalConstellations || 0}`,
-        },
         {
           label: cfg.isSurvivalChallenge ? "Survival Time" : "Clear Time",
           value: `${Number(stats.elapsed || 0).toFixed(1)}s`,
