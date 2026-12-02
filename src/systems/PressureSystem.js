@@ -26,6 +26,12 @@
       this.disturbanceDir = 1;
       this.disturbanceIntensity = 0;
 
+      // Celestial eclipse / starlight disruption cycle (Level 4+)
+      this.eclipsePhase = "idle"; // "idle" | "warning" | "active"
+      this.eclipseTimer = 0;
+      this._nextEclipseTimer = 16;
+      this.eclipseIntensity = 0;
+
       this.ventCooldown = 0;
       this.ventDuration = 9.0;
 
@@ -53,9 +59,15 @@
 
       this.disturbancePhase = "idle";
       this.disturbanceTimer = 0;
-      this._nextDisturbanceTimer = this.levelId >= 3 ? this._randomRange(10.5, 14.5) : 999;
+      this._nextDisturbanceTimer =
+        this.levelId >= 4 ? this._randomRange(9.0, 12.5) : this.levelId === 3 ? this._randomRange(10.5, 14.5) : 999;
       this.disturbanceDir = 1;
       this.disturbanceIntensity = 0;
+
+      this.eclipsePhase = "idle";
+      this.eclipseTimer = 0;
+      this._nextEclipseTimer = this.levelId >= 4 ? this._randomRange(10.5, 14.5) : 999;
+      this.eclipseIntensity = 0;
 
       this.ventCooldown = 0;
       this.criticalBreachTimer = 0;
@@ -87,6 +99,15 @@
         this._nextDisturbanceTimer,
         Math.max(0.2, delaySec)
       );
+    }
+
+    /**
+     * Schedules an upcoming celestial starlight eclipse warning if idle (Level 4+).
+     * @param {number} [delaySec=1.5]
+     */
+    scheduleEclipseWarning(delaySec = 1.5) {
+      if (!this.enabled || this.levelId < 4 || this.eclipsePhase !== "idle") return;
+      this._nextEclipseTimer = Math.min(this._nextEclipseTimer, Math.max(0.2, delaySec));
     }
 
     /**
@@ -132,6 +153,8 @@
         surgeEnded: false,
         disturbanceWarningStarted: false,
         disturbanceStarted: false,
+        eclipseWarningStarted: false,
+        eclipseStarted: false,
         breached: false,
       };
 
@@ -140,6 +163,7 @@
       if (!this.enabled || portalActive) {
         this.surgeIntensity = Math.max(0, this.surgeIntensity - dt * 2.0);
         this.disturbanceIntensity = Math.max(0, this.disturbanceIntensity - dt * 2.0);
+        this.eclipseIntensity = Math.max(0, this.eclipseIntensity - dt * 2.0);
         return events;
       }
 
@@ -204,6 +228,33 @@
         }
       }
 
+      // Celestial eclipse / starlight disruption cycle (Level 4+)
+      if (this.levelId >= 4) {
+        if (this.eclipsePhase === "idle") {
+          if (this.surgePhase !== "active") {
+            this._nextEclipseTimer -= dt;
+          }
+          if (this._nextEclipseTimer <= 0) {
+            this.eclipsePhase = "warning";
+            this.eclipseTimer = 1.8;
+            events.eclipseWarningStarted = true;
+          }
+        } else if (this.eclipsePhase === "warning") {
+          this.eclipseTimer -= dt;
+          if (this.eclipseTimer <= 0) {
+            this.eclipsePhase = "active";
+            this.eclipseTimer = 3.4;
+            events.eclipseStarted = true;
+          }
+        } else if (this.eclipsePhase === "active") {
+          this.eclipseTimer -= dt;
+          if (this.eclipseTimer <= 0) {
+            this.eclipsePhase = "idle";
+            this._nextEclipseTimer = this._randomRange(11.0, 15.5);
+          }
+        }
+      }
+
       const targetSurge =
         this.surgePhase === "active" ? 1 : this.surgePhase === "warning" ? 0.35 : 0;
       this.surgeIntensity += (targetSurge - this.surgeIntensity) * Math.min(1, dt * 4);
@@ -213,17 +264,21 @@
       this.disturbanceIntensity +=
         (targetDisturb - this.disturbanceIntensity) * Math.min(1, dt * 4.5);
 
+      const targetEclipse =
+        this.eclipsePhase === "active" ? 1 : this.eclipsePhase === "warning" ? 0.3 : 0;
+      this.eclipseIntensity += (targetEclipse - this.eclipseIntensity) * Math.min(1, dt * 4);
+
       // Compute net pressure rate
       let rate = this.baseRate;
 
       if (this.surgePhase === "active") {
-        rate += this.levelId === 2 ? 2.75 : this.levelId === 3 ? 3.5 : this.levelId === 4 ? 4.0 : 4.5;
+        rate += this.levelId === 2 ? 2.75 : this.levelId === 3 ? 3.5 : this.levelId === 4 ? 4.2 : 4.5;
       } else if (this.surgePhase === "relief" && !hazardActive) {
         rate = -2.2;
       }
 
       if (this.disturbancePhase === "active") {
-        rate += 0.9;
+        rate += this.levelId >= 4 ? 1.05 : 0.9;
       }
 
       if (hazardActive) {
@@ -260,13 +315,15 @@
     _pickInitialSurgeDelay() {
       if (this.levelId === 2) return 8.5;
       if (this.levelId === 3) return this._randomRange(5.5, 7.5);
-      return this._randomRange(4.8, 6.5);
+      if (this.levelId === 4) return this._randomRange(4.4, 5.8);
+      return this._randomRange(4.2, 5.5);
     }
 
     _pickNextSurgeDelay() {
       if (this.levelId === 2) return this._randomRange(9.5, 12.5);
       if (this.levelId === 3) return this._randomRange(5.8, 9.2);
-      return this._randomRange(5.0, 8.0);
+      if (this.levelId === 4) return this._randomRange(4.8, 7.6);
+      return this._randomRange(4.5, 7.2);
     }
 
     _randomRange(min, max) {

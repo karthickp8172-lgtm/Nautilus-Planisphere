@@ -587,6 +587,12 @@ body {
   color: #c4b5fd;
 }
 
+.hud-surge-alert.is-eclipse {
+  border-color: rgba(96, 184, 255, 0.75);
+  background: rgba(10, 26, 58, 0.85);
+  color: #8dd2ff;
+}
+
 .hud-vent-btn {
   pointer-events: auto;
   padding: 4px 10px;

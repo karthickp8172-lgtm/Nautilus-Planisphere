@@ -75,6 +75,8 @@
         surgeTimer,
         disturbancePhase,
         disturbanceTimer,
+        eclipsePhase,
+        eclipseTimer,
         canVent,
         ventCooldown,
         stabilizePulse,
@@ -142,12 +144,17 @@
             surgePhase === "warning" || surgePhase === "active" || surgePhase === "relief";
           const inDisturbState =
             !inSurgeState && (disturbancePhase === "warning" || disturbancePhase === "active");
-          const showAlert = hasPressureGauge && (inSurgeState || inDisturbState);
+          const inEclipseState =
+            !inSurgeState &&
+            !inDisturbState &&
+            (eclipsePhase === "warning" || eclipsePhase === "active");
+          const showAlert = hasPressureGauge && (inSurgeState || inDisturbState || inEclipseState);
 
           surgeAlertEl.classList.toggle("is-hidden", !showAlert);
           surgeAlertEl.classList.toggle("is-active", surgePhase === "active");
           surgeAlertEl.classList.toggle("is-relief", surgePhase === "relief");
           surgeAlertEl.classList.toggle("is-disturbance", inDisturbState);
+          surgeAlertEl.classList.toggle("is-eclipse", inEclipseState);
 
           if (surgePhase === "warning") {
             surgeAlertEl.textContent = `SURGE IN ${surgeTimer.toFixed(1)}s`;
@@ -159,6 +166,10 @@
             surgeAlertEl.textContent = `TREMOR IN ${disturbanceTimer.toFixed(1)}s`;
           } else if (disturbancePhase === "active") {
             surgeAlertEl.textContent = "ABYSSAL CURRENT";
+          } else if (eclipsePhase === "warning") {
+            surgeAlertEl.textContent = `ECLIPSE IN ${eclipseTimer.toFixed(1)}s`;
+          } else if (eclipsePhase === "active") {
+            surgeAlertEl.textContent = "STARLIGHT ECLIPSE";
           }
         }
         if (ventBtnEl instanceof HTMLButtonElement) {

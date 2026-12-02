@@ -50,11 +50,12 @@
      * @param {number} dt
      * @param {number} [surgeIntensity=0]
      * @param {number} [disturbanceIntensity=0]
+     * @param {number} [eclipseIntensity=0]
      */
-    update(dt, surgeIntensity = 0, disturbanceIntensity = 0) {
+    update(dt, surgeIntensity = 0, disturbanceIntensity = 0, eclipseIntensity = 0) {
       if (!this.enabled) return;
 
-      const activity = Math.max(surgeIntensity, disturbanceIntensity * 0.9);
+      const activity = Math.max(surgeIntensity, disturbanceIntensity * 0.9, eclipseIntensity * 0.7);
       this._waveTime += dt * (1 + activity * 1.65);
       const speedBoost = 1 + activity * 1.45;
 
@@ -279,25 +280,54 @@
         surgeIntensity,
         disturbancePhase = "idle",
         disturbanceIntensity = 0,
+        eclipsePhase = "idle",
+        eclipseIntensity = 0,
         stabilizePulse,
         finaleIntensity = 0,
       }
     ) {
-      // Subtle visibility haze around outer perimeter during surges / disturbances (keeps center clear)
-      const veilStrength = Math.max(surgeIntensity * 0.75, disturbanceIntensity);
+      // Subtle visibility / eclipse lighting disruption around outer perimeter (keeps puzzle core clear)
+      const veilStrength = Math.max(
+        surgeIntensity * 0.75,
+        disturbanceIntensity,
+        eclipseIntensity * 1.05
+      );
       if (this.enabled && veilStrength > 0.03) {
         const hazeGrad = ctx.createRadialGradient(
           viewport.centerX,
           viewport.centerY,
-          Math.min(viewport.width, viewport.height) * 0.28,
+          Math.min(viewport.width, viewport.height) * 0.27,
           viewport.centerX,
           viewport.centerY,
           Math.max(viewport.width, viewport.height) * 0.72
         );
-        hazeGrad.addColorStop(0, "rgba(6, 10, 26, 0)");
-        hazeGrad.addColorStop(1, `rgba(6, 8, 24, ${veilStrength * 0.34})`);
+        hazeGrad.addColorStop(0, "rgba(2, 4, 14, 0)");
+        hazeGrad.addColorStop(
+          1,
+          eclipseIntensity > 0.2
+            ? `rgba(1, 2, 10, ${Math.min(0.62, veilStrength * 0.52)})`
+            : `rgba(6, 8, 24, ${veilStrength * 0.34})`
+        );
         ctx.fillStyle = hazeGrad;
         ctx.fillRect(0, 0, viewport.width, viewport.height);
+      }
+
+      // Glowing radial celestial energy waves during disturbances / surges in cosmic abyss
+      const energyWaveAmp = Math.max(disturbanceIntensity, surgeIntensity * 0.8);
+      if (this.enabled && this.theme === "celestial_abyss" && energyWaveAmp > 0.08) {
+        ctx.save();
+        const maxR = Math.min(viewport.width, viewport.height) * 0.48;
+        for (let w = 0; w < 2; w += 1) {
+          const progress = (this._waveTime * 0.48 + w * 0.5) % 1;
+          const ringR = maxR * (0.28 + progress * 0.82);
+          ctx.globalAlpha = energyWaveAmp * (1 - progress) * 0.42;
+          ctx.strokeStyle = w === 0 ? "#60b8ff" : "#a78bfa";
+          ctx.lineWidth = 2.2 - progress;
+          ctx.beginPath();
+          ctx.arc(viewport.centerX, viewport.centerY, ringR, 0, TWO_PI);
+          ctx.stroke();
+        }
+        ctx.restore();
       }
 
       // Subtle underwater refraction / distortion wave bands during surge or disturbance
@@ -327,10 +357,11 @@
         ctx.restore();
       }
 
-      // Screen-edge warning / elevated / critical / surge border pulse
+      // Screen-edge warning / elevated / critical / surge / eclipse border pulse
       const isSurge = surgePhase === "active" || surgePhase === "warning";
       const isDisturb = disturbancePhase === "active" || disturbancePhase === "warning";
-      if (pressureState !== "safe" || isSurge || isDisturb) {
+      const isEclipse = eclipsePhase === "active" || eclipsePhase === "warning";
+      if (pressureState !== "safe" || isSurge || isDisturb || isEclipse) {
         const pulse =
           0.5 + 0.5 * Math.sin(this._waveTime * (pressureState === "critical" ? 7 : 4));
         const isCritOrActive = pressureState === "critical" || surgePhase === "active";
@@ -344,9 +375,11 @@
           ? "255, 86, 102"
           : isWarn
             ? "255, 184, 92"
-            : isDisturb && pressureState === "safe"
-              ? "154, 134, 255"
-              : "255, 224, 120";
+            : isEclipse && pressureState === "safe"
+              ? "96, 184, 255"
+              : isDisturb && pressureState === "safe"
+                ? "154, 134, 255"
+                : "255, 224, 120";
 
         const edgeGrad = ctx.createRadialGradient(
           viewport.centerX,

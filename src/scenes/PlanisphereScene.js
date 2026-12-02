@@ -208,7 +208,8 @@
       this.depthEnv.update(
         dt,
         this.pressureSystem.surgeIntensity,
-        this.pressureSystem.disturbanceIntensity
+        this.pressureSystem.disturbanceIntensity,
+        this.pressureSystem.eclipseIntensity
       );
 
       if (this.outcome !== null) {
@@ -429,6 +430,9 @@
           if (this.recognizer.currentPattern.disturbanceOnEnter) {
             this.pressureSystem.scheduleDisturbanceWarning(1.4);
           }
+          if (this.recognizer.currentPattern.eclipseOnEnter) {
+            this.pressureSystem.scheduleEclipseWarning(1.5);
+          }
         }
       }
 
@@ -489,6 +493,26 @@
             maxLife: 1.4,
           });
           if (this.soundCue) this.soundCue.playTrenchDisturbance();
+        }
+        if (pEvents.eclipseWarningStarted) {
+          this.callouts.push({
+            angle: ZENITH_ANGLE,
+            ringFrac: 0.58,
+            text: "STARLIGHT ECLIPSE INCOMING",
+            life: 0,
+            maxLife: 1.4,
+          });
+          if (this.soundCue) this.soundCue.playPressureElevated();
+        }
+        if (pEvents.eclipseStarted) {
+          this.callouts.push({
+            angle: ZENITH_ANGLE,
+            ringFrac: 0.48,
+            text: "CELESTIAL ECLIPSE ACTIVE",
+            life: 0,
+            maxLife: 1.5,
+          });
+          if (this.soundCue) this.soundCue.playCelestialEclipse();
         }
         if (pEvents.stateChanged) {
           if (pEvents.newState === "elevated" && this.soundCue) {
@@ -740,6 +764,8 @@
         surgeIntensity: this.pressureSystem.surgeIntensity,
         disturbancePhase: this.pressureSystem.disturbancePhase,
         disturbanceIntensity: this.pressureSystem.disturbanceIntensity,
+        eclipsePhase: this.pressureSystem.eclipsePhase,
+        eclipseIntensity: this.pressureSystem.eclipseIntensity,
         stabilizePulse: this.pressureSystem.stabilizePulse,
         finaleIntensity: this.portalActive ? this.portalCharge : 0,
       });
@@ -808,8 +834,9 @@
      * @param {object} viewport
      */
     _drawStarfield(ctx, viewport) {
+      const eclipseDim = Math.max(0.28, 1 - this.pressureSystem.eclipseIntensity * 0.72);
       for (const star of this.stars) {
-        const alpha = 0.35 + 0.55 * (0.5 + 0.5 * Math.sin(star.phase));
+        const alpha = (0.35 + 0.55 * (0.5 + 0.5 * Math.sin(star.phase))) * eclipseDim;
         const x = star.nx * viewport.width - this.parallaxX * star.depth;
         const y = star.ny * viewport.height - this.parallaxY * star.depth;
 
@@ -1567,6 +1594,12 @@
       } else if (ps.disturbancePhase === "active") {
         subline = `ABYSSAL CURRENT ACTIVE (${ps.disturbanceTimer.toFixed(1)}s)`;
         ctx.fillStyle = "#b7acff";
+      } else if (ps.eclipsePhase === "warning") {
+        subline = `ECLIPSE INCOMING (${ps.eclipseTimer.toFixed(1)}s)`;
+        ctx.fillStyle = "#7ac9ff";
+      } else if (ps.eclipsePhase === "active") {
+        subline = `STARLIGHT ECLIPSE (${ps.eclipseTimer.toFixed(1)}s)`;
+        ctx.fillStyle = "#60b8ff";
       } else {
         ctx.fillStyle = ps.canVent ? "#7eeae0" : "#8ea9c7";
       }
@@ -1614,6 +1647,8 @@
         surgeTimer: this.pressureSystem.surgeTimer,
         disturbancePhase: this.pressureSystem.disturbancePhase,
         disturbanceTimer: this.pressureSystem.disturbanceTimer,
+        eclipsePhase: this.pressureSystem.eclipsePhase,
+        eclipseTimer: this.pressureSystem.eclipseTimer,
         canVent: this.pressureSystem.canVent,
         ventCooldown: this.pressureSystem.ventCooldown,
         stabilizePulse: this.pressureSystem.stabilizePulse,
