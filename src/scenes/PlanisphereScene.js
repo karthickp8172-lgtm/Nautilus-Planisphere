@@ -97,6 +97,7 @@
           if (this.depthEnv) {
             this.depthEnv.configure({
               enabled: Boolean(this.levelConfig && this.levelConfig.hasDepthAtmosphere),
+              theme: (this.levelConfig && this.levelConfig.atmosphereTheme) || "abyss",
               density: this._density,
               bioluminescence: this._bioluminescence,
             });
@@ -129,6 +130,7 @@
       this.pressureSystem.configure(this.levelConfig);
       this.depthEnv.configure({
         enabled: Boolean(this.levelConfig.hasDepthAtmosphere),
+        theme: this.levelConfig.atmosphereTheme || "abyss",
         density: this._density,
         bioluminescence: this._bioluminescence,
       });
@@ -521,7 +523,7 @@
       this.angularVelocity = 0;
 
       for (const star of pattern.stars) {
-        this._spawnStarBurst(star.angle, star.ringFrac, "#4ef2e4", 12);
+        this._spawnStarBurst(star.angle, star.ringFrac, this.levelConfig.accent || "#4ef2e4", 12);
       }
 
       this.callouts.push({
@@ -594,7 +596,7 @@
           life: 0,
           maxLife: 0.5 + Math.random() * 0.4,
           radius: 1.5 + Math.random() * 2.4,
-          tint: i % 3 === 0 ? "#46b8ff" : "#4ef2e4",
+          tint: i % 3 === 0 ? this.levelConfig.accent || "#46b8ff" : "#4ef2e4",
         });
       }
     }
@@ -1021,7 +1023,7 @@
             ? "#ff6b6b"
             : inZone
               ? "#4ef2e4"
-              : "#46b8ff";
+              : this.levelConfig.accent || "#46b8ff";
         ctx.lineWidth = inZone || rec.isCelebrating ? 2.4 : 1.5;
         ctx.beginPath();
         ctx.arc(x, y, rec.isCelebrating ? 8.5 : 10, 0, TWO_PI);
@@ -1481,6 +1483,7 @@
       this.onMetrics({
         bearingDeg,
         zoom: this.zoom,
+        difficultyLabel: this.levelConfig.difficultyLabel,
         puzzleNumber: rec ? Math.min(rec.totalCount, rec.activeIndex + 1) : 1,
         constellationsCompleted: rec ? rec.completedCount : 0,
         totalConstellations: rec ? rec.totalCount : 0,

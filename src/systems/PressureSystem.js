@@ -42,7 +42,7 @@
       this.state = "safe";
       this.surgePhase = "idle";
       this.surgeTimer = 0;
-      this._nextSurgeTimer = this.levelId === 2 ? 8.5 : 6.8;
+      this._nextSurgeTimer = this.levelId === 2 ? 8.5 : this.levelId === 3 ? 6.5 : 5.8;
       this.ventCooldown = 0;
       this.criticalBreachTimer = 0;
       this.breached = false;
@@ -142,7 +142,7 @@
         this.surgeTimer -= dt;
         if (this.surgeTimer <= 0) {
           this.surgePhase = "idle";
-          this._nextSurgeTimer = this.levelId === 2 ? 11.5 : 9.0;
+          this._nextSurgeTimer = this.levelId === 2 ? 11.5 : this.levelId === 3 ? 8.0 : 7.2;
         }
       }
 
@@ -154,13 +154,13 @@
       let rate = this.baseRate;
 
       if (this.surgePhase === "active") {
-        rate += this.levelId === 2 ? 2.75 : 4.2;
+        rate += this.levelId === 2 ? 2.75 : this.levelId === 3 ? 3.4 : 4.2;
       } else if (this.surgePhase === "relief" && !hazardActive) {
         rate = -2.2;
       }
 
       if (hazardActive) {
-        rate += this.levelId === 2 ? 1.8 : 4.5;
+        rate += this.levelId === 2 ? 1.8 : this.levelId === 3 ? 3.2 : 4.5;
       } else if (inAlignmentZone && this.surgePhase !== "active") {
         // Aligning a constellation stabilizes pressure slightly
         rate = Math.min(rate * 0.35, -0.6);

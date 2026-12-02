@@ -95,6 +95,42 @@ body {
   letter-spacing: 0.04em;
 }
 
+.hud-difficulty {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  border: 1px solid rgba(78, 242, 228, 0.45);
+  background: rgba(78, 242, 228, 0.14);
+  color: #4ef2e4;
+}
+
+.hud-difficulty.is-normal {
+  border-color: rgba(70, 184, 255, 0.52);
+  background: rgba(70, 184, 255, 0.16);
+  color: #7ac9ff;
+}
+
+.hud-difficulty.is-medium {
+  border-color: rgba(139, 123, 255, 0.6);
+  background: rgba(139, 123, 255, 0.2);
+  color: #b7acff;
+}
+
+.hud-difficulty.is-hard {
+  border-color: rgba(255, 140, 90, 0.6);
+  background: rgba(255, 140, 90, 0.2);
+  color: #ffb08a;
+}
+
+.hud-difficulty.is-maximum {
+  border-color: rgba(244, 201, 107, 0.65);
+  background: rgba(244, 201, 107, 0.2);
+  color: #f4c96b;
+}
+
 .hud-metrics {
   display: flex;
   flex-wrap: wrap;

@@ -21,21 +21,24 @@
       this.bubbles = [];
       this.rays = [];
       this.density = "high";
+      this.theme = "abyss"; // "abyss" (Level 2) | "trench" (Level 3+)
       this.bioluminescence = true;
       this.enabled = false;
       this._waveTime = 0;
     }
 
     /**
-     * @param {{ enabled: boolean, density?: string, bioluminescence?: boolean }} options
+     * @param {{ enabled: boolean, theme?: string, density?: string, bioluminescence?: boolean }} options
      */
-    configure({ enabled, density = "high", bioluminescence = true }) {
+    configure({ enabled, theme = "abyss", density = "high", bioluminescence = true }) {
       const densityChanged = density !== this.density;
+      const themeChanged = theme !== this.theme;
       this.enabled = Boolean(enabled);
+      this.theme = theme;
       this.density = density;
       this.bioluminescence = Boolean(bioluminescence);
 
-      if (this.enabled && (this.motes.length === 0 || densityChanged)) {
+      if (this.enabled && (this.motes.length === 0 || densityChanged || themeChanged)) {
         this._rebuildParticles();
       }
       if (this.enabled && this.rays.length === 0) {
@@ -88,16 +91,25 @@
     renderBackdrop(ctx, viewport, parallaxX, parallaxY) {
       if (!this.enabled) return;
 
-      // Smooth blue-to-dark-navy underwater depth gradient
+      const isTrench = this.theme === "trench";
+
+      // Smooth depth gradient (blue-to-navy for abyss, darker navy-to-violet for trench)
       const depthGrad = ctx.createLinearGradient(0, 0, 0, viewport.height);
-      depthGrad.addColorStop(0, "#0b345c");
-      depthGrad.addColorStop(0.35, "#06213d");
-      depthGrad.addColorStop(0.72, "#031224");
-      depthGrad.addColorStop(1, "#010712");
+      if (isTrench) {
+        depthGrad.addColorStop(0, "#081c3a");
+        depthGrad.addColorStop(0.36, "#06112c");
+        depthGrad.addColorStop(0.72, "#0a0a24");
+        depthGrad.addColorStop(1, "#02030b");
+      } else {
+        depthGrad.addColorStop(0, "#0b345c");
+        depthGrad.addColorStop(0.35, "#06213d");
+        depthGrad.addColorStop(0.72, "#031224");
+        depthGrad.addColorStop(1, "#010712");
+      }
       ctx.fillStyle = depthGrad;
       ctx.fillRect(0, 0, viewport.width, viewport.height);
 
-      // Subtle cyan bioluminescent ambient glow
+      // Subtle cyan / violet bioluminescent ambient glow
       if (this.bioluminescence) {
         const bioGlow = ctx.createRadialGradient(
           viewport.centerX - parallaxX * 0.4,
@@ -107,9 +119,15 @@
           viewport.centerY,
           Math.max(viewport.width, viewport.height) * 0.56
         );
-        bioGlow.addColorStop(0, "rgba(78, 242, 228, 0.13)");
-        bioGlow.addColorStop(0.45, "rgba(42, 145, 212, 0.08)");
-        bioGlow.addColorStop(1, "rgba(1, 7, 18, 0)");
+        if (isTrench) {
+          bioGlow.addColorStop(0, "rgba(139, 123, 255, 0.14)");
+          bioGlow.addColorStop(0.45, "rgba(78, 242, 228, 0.08)");
+          bioGlow.addColorStop(1, "rgba(2, 3, 11, 0)");
+        } else {
+          bioGlow.addColorStop(0, "rgba(78, 242, 228, 0.13)");
+          bioGlow.addColorStop(0.45, "rgba(42, 145, 212, 0.08)");
+          bioGlow.addColorStop(1, "rgba(1, 7, 18, 0)");
+        }
         ctx.fillStyle = bioGlow;
         ctx.fillRect(0, 0, viewport.width, viewport.height);
       }
@@ -120,10 +138,16 @@
         const topX = ray.xFrac * viewport.width + Math.sin(ray.phase) * 26 - parallaxX * 0.2;
         const bottomX = topX + viewport.height * ray.tilt;
         const rayGrad = ctx.createLinearGradient(topX, 0, bottomX, viewport.height * 0.85);
-        const alpha = this.bioluminescence ? 0.065 : 0.03;
-        rayGrad.addColorStop(0, `rgba(78, 242, 228, ${alpha})`);
-        rayGrad.addColorStop(0.55, `rgba(56, 152, 218, ${alpha * 0.45})`);
-        rayGrad.addColorStop(1, "rgba(1, 7, 18, 0)");
+        const alpha = this.bioluminescence ? (isTrench ? 0.055 : 0.065) : 0.025;
+        if (isTrench) {
+          rayGrad.addColorStop(0, `rgba(139, 123, 255, ${alpha})`);
+          rayGrad.addColorStop(0.55, `rgba(78, 242, 228, ${alpha * 0.55})`);
+          rayGrad.addColorStop(1, "rgba(2, 3, 11, 0)");
+        } else {
+          rayGrad.addColorStop(0, `rgba(78, 242, 228, ${alpha})`);
+          rayGrad.addColorStop(0.55, `rgba(56, 152, 218, ${alpha * 0.45})`);
+          rayGrad.addColorStop(1, "rgba(1, 7, 18, 0)");
+        }
 
         ctx.fillStyle = rayGrad;
         ctx.beginPath();
@@ -182,22 +206,23 @@
     renderDepthFog(ctx, viewport) {
       if (!this.enabled) return;
 
-      const fogGrad = ctx.createLinearGradient(0, viewport.height * 0.58, 0, viewport.height);
-      fogGrad.addColorStop(0, "rgba(2, 10, 22, 0)");
-      fogGrad.addColorStop(1, "rgba(1, 6, 16, 0.56)");
+      const isTrench = this.theme === "trench";
+      const fogGrad = ctx.createLinearGradient(0, viewport.height * 0.54, 0, viewport.height);
+      fogGrad.addColorStop(0, isTrench ? "rgba(4, 5, 18, 0)" : "rgba(2, 10, 22, 0)");
+      fogGrad.addColorStop(1, isTrench ? "rgba(6, 4, 20, 0.72)" : "rgba(1, 6, 16, 0.56)");
       ctx.fillStyle = fogGrad;
-      ctx.fillRect(0, viewport.height * 0.58, viewport.width, viewport.height * 0.42);
+      ctx.fillRect(0, viewport.height * 0.54, viewport.width, viewport.height * 0.46);
 
       const vignette = ctx.createRadialGradient(
         viewport.centerX,
         viewport.centerY,
-        Math.min(viewport.width, viewport.height) * 0.32,
+        Math.min(viewport.width, viewport.height) * 0.3,
         viewport.centerX,
         viewport.centerY,
         Math.max(viewport.width, viewport.height) * 0.78
       );
-      vignette.addColorStop(0, "rgba(2, 10, 22, 0)");
-      vignette.addColorStop(1, "rgba(1, 5, 14, 0.58)");
+      vignette.addColorStop(0, isTrench ? "rgba(4, 5, 18, 0)" : "rgba(2, 10, 22, 0)");
+      vignette.addColorStop(1, isTrench ? "rgba(3, 2, 14, 0.72)" : "rgba(1, 5, 14, 0.58)");
       ctx.fillStyle = vignette;
       ctx.fillRect(0, 0, viewport.width, viewport.height);
     }
@@ -300,7 +325,10 @@
 
     _rebuildParticles() {
       const counts = DENSITY_MAP[this.density] || DENSITY_MAP.high;
-      const tints = ["#4ef2e4", "#46b8ff", "#8defff"];
+      const tints =
+        this.theme === "trench"
+          ? ["#4ef2e4", "#9a86ff", "#c084fc", "#46b8ff"]
+          : ["#4ef2e4", "#46b8ff", "#8defff"];
 
       this.motes = [];
       for (let i = 0; i < counts.motes; i += 1) {

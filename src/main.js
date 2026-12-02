@@ -12,6 +12,7 @@
     const fpsEl = document.getElementById("hud-fps");
     const statusEl = document.getElementById("hud-status");
     const levelEl = document.getElementById("hud-level");
+    const difficultyEl = document.getElementById("hud-difficulty");
     const puzzleEl = document.getElementById("hud-puzzle");
     const objectiveEl = document.getElementById("hud-objective");
     const alignEl = document.getElementById("hud-align");
@@ -61,6 +62,7 @@
       onMetrics: ({
         bearingDeg,
         zoom,
+        difficultyLabel,
         puzzleNumber,
         constellationsCompleted,
         totalConstellations,
@@ -86,6 +88,11 @@
         }
         if (zoomEl) {
           zoomEl.textContent = `Zoom: ${zoom.toFixed(2)}×`;
+        }
+        if (difficultyEl && difficultyLabel) {
+          const upper = difficultyLabel.toUpperCase();
+          difficultyEl.textContent = upper;
+          difficultyEl.className = `hud-difficulty is-${difficultyLabel.toLowerCase()}`;
         }
         if (puzzleEl) {
           puzzleEl.textContent = levelCompleted
