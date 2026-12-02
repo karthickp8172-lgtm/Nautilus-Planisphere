@@ -152,6 +152,24 @@ body {
   color: #7ac9ff;
 }
 
+.hud-survival {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  border: 1px solid rgba(192, 132, 252, 0.55);
+  background: rgba(59, 18, 96, 0.52);
+  color: #e9d5ff;
+}
+
+.hud-survival.is-low-time {
+  border-color: rgba(255, 107, 107, 0.8);
+  background: rgba(82, 16, 26, 0.75);
+  color: #ff8e99;
+  animation: pulseCrit 0.8s ease-in-out infinite;
+}
+
 .hud-menu-btn {
   pointer-events: auto;
   padding: 5px 12px;

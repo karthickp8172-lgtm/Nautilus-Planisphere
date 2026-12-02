@@ -50,8 +50,14 @@
       this.enabled = Boolean(levelConfig && levelConfig.hasPressureGauge);
       this.levelId = levelConfig ? levelConfig.id : 1;
       this.baseRate = levelConfig ? levelConfig.pressureRate : 0;
+      this.isSurvivalChallenge = Boolean(levelConfig && levelConfig.isSurvivalChallenge);
+      this.survivalTier = 0;
 
-      this.pressure = 0;
+      const startPressure =
+        levelConfig && typeof levelConfig.initialPressure === "number"
+          ? Math.max(0, Math.min(96, levelConfig.initialPressure))
+          : 0;
+      this.pressure = startPressure;
       this.state = "safe";
       this.surgePhase = "idle";
       this.surgeTimer = 0;
@@ -60,20 +66,55 @@
       this.disturbancePhase = "idle";
       this.disturbanceTimer = 0;
       this._nextDisturbanceTimer =
-        this.levelId >= 4 ? this._randomRange(9.0, 12.5) : this.levelId === 3 ? this._randomRange(10.5, 14.5) : 999;
+        this.levelId >= 5
+          ? this._randomRange(6.8, 9.6)
+          : this.levelId === 4
+            ? this._randomRange(9.0, 12.5)
+            : this.levelId === 3
+              ? this._randomRange(10.5, 14.5)
+              : 999;
       this.disturbanceDir = 1;
       this.disturbanceIntensity = 0;
 
       this.eclipsePhase = "idle";
       this.eclipseTimer = 0;
-      this._nextEclipseTimer = this.levelId >= 4 ? this._randomRange(10.5, 14.5) : 999;
+      this._nextEclipseTimer =
+        this.levelId >= 5
+          ? this._randomRange(7.5, 10.5)
+          : this.levelId >= 4
+            ? this._randomRange(10.5, 14.5)
+            : 999;
       this.eclipseIntensity = 0;
 
       this.ventCooldown = 0;
       this.criticalBreachTimer = 0;
+      this.criticalBreachGrace = this.isSurvivalChallenge ? 3.2 : 2.5;
       this.breached = false;
       this.stabilizePulse = 0;
       this.surgeIntensity = 0;
+
+      if (this.enabled && this.pressure > 0) {
+        this._recomputeState("safe");
+      }
+    }
+
+    /**
+     * Updates current survival difficulty escalation tier (0..5) to accelerate pressure and hazards.
+     * @param {number} tier
+     */
+    setSurvivalTier(tier) {
+      this.survivalTier = Math.max(0, Math.min(5, Number(tier) || 0));
+    }
+
+    /**
+     * Applies a minor pressure penalty spike (capped cleanly below instant fatal breach).
+     * @param {number} amount
+     */
+    addPressure(amount) {
+      if (!this.enabled) return;
+      const prevState = this.state;
+      this.pressure = Math.min(98, Math.max(0, this.pressure + Number(amount || 0)));
+      this._recomputeState(prevState);
     }
 
     get canVent() {
@@ -202,7 +243,7 @@
       // Environmental disturbance cycle (Level 3+, avoids overlapping active surge start)
       if (this.levelId >= 3) {
         if (this.disturbancePhase === "idle") {
-          if (this.surgePhase !== "active") {
+          if (this.surgePhase !== "active" || this.isSurvivalChallenge) {
             this._nextDisturbanceTimer -= dt;
           }
           if (this._nextDisturbanceTimer <= 0) {
@@ -223,7 +264,11 @@
           if (this.disturbanceTimer <= 0) {
             this.disturbancePhase = "idle";
             this._nextDisturbanceTimer =
-              this.levelId >= 4 ? this._randomRange(9.5, 13.0) : this._randomRange(11.5, 16.0);
+              this.levelId >= 5
+                ? Math.max(4.5, this._randomRange(6.8, 9.8) - this.survivalTier * 0.55)
+                : this.levelId >= 4
+                  ? this._randomRange(9.5, 13.0)
+                  : this._randomRange(11.5, 16.0);
           }
         }
       }
@@ -231,7 +276,7 @@
       // Celestial eclipse / starlight disruption cycle (Level 4+)
       if (this.levelId >= 4) {
         if (this.eclipsePhase === "idle") {
-          if (this.surgePhase !== "active") {
+          if (this.surgePhase !== "active" || this.isSurvivalChallenge) {
             this._nextEclipseTimer -= dt;
           }
           if (this._nextEclipseTimer <= 0) {
@@ -250,7 +295,10 @@
           this.eclipseTimer -= dt;
           if (this.eclipseTimer <= 0) {
             this.eclipsePhase = "idle";
-            this._nextEclipseTimer = this._randomRange(11.0, 15.5);
+            this._nextEclipseTimer =
+              this.levelId >= 5
+                ? Math.max(5.0, this._randomRange(7.4, 10.6) - this.survivalTier * 0.55)
+                : this._randomRange(11.0, 15.5);
           }
         }
       }
@@ -268,11 +316,11 @@
         this.eclipsePhase === "active" ? 1 : this.eclipsePhase === "warning" ? 0.3 : 0;
       this.eclipseIntensity += (targetEclipse - this.eclipseIntensity) * Math.min(1, dt * 4);
 
-      // Compute net pressure rate
-      let rate = this.baseRate;
+      // Compute net pressure rate (scales moderately across Extreme Survival waves)
+      let rate = this.baseRate * (1 + this.survivalTier * 0.08);
 
       if (this.surgePhase === "active") {
-        rate += this.levelId === 2 ? 2.75 : this.levelId === 3 ? 3.5 : this.levelId === 4 ? 4.2 : 4.5;
+        rate += this.levelId === 2 ? 2.75 : this.levelId === 3 ? 3.5 : this.levelId === 4 ? 4.2 : 4.5 + this.survivalTier * 0.25;
       } else if (this.surgePhase === "relief" && !hazardActive) {
         rate = -2.2;
       }
@@ -323,7 +371,7 @@
       if (this.levelId === 2) return this._randomRange(9.5, 12.5);
       if (this.levelId === 3) return this._randomRange(5.8, 9.2);
       if (this.levelId === 4) return this._randomRange(4.8, 7.6);
-      return this._randomRange(4.0, 6.4);
+      return Math.max(2.6, this._randomRange(4.0, 6.4) - this.survivalTier * 0.35);
     }
 
     _randomRange(min, max) {

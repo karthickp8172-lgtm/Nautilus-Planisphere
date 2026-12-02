@@ -565,6 +565,7 @@
         subtitle: "6-Node Dual Hexagon",
         initialOffset: 86 * DEG,
         surgeOnEnter: true,
+        disturbanceOnEnter: true,
         stars: [
           { glyph: "α", angle: -90 * DEG, ringFrac: 0.82 },
           { glyph: "β", angle: -30 * DEG, ringFrac: 0.58 },
@@ -590,6 +591,7 @@
         subtitle: "6-Node Spiral Matrix",
         initialOffset: -44 * DEG,
         disturbanceOnEnter: true,
+        eclipseOnEnter: true,
         stars: [
           { glyph: "α", angle: -115 * DEG, ringFrac: 0.82 },
           { glyph: "β", angle: -52 * DEG, ringFrac: 0.44 },
@@ -616,6 +618,7 @@
         subtitle: "6-Node Cross-Bridge",
         initialOffset: 152 * DEG,
         surgeOnEnter: true,
+        disturbanceOnEnter: true,
         eclipseOnEnter: true,
         toleranceScale: 0.92,
         stars: [
@@ -645,6 +648,7 @@
         initialOffset: -164 * DEG,
         surgeOnEnter: true,
         disturbanceOnEnter: true,
+        eclipseOnEnter: true,
         toleranceScale: 0.9,
         stars: [
           { glyph: "α", angle: -90 * DEG, ringFrac: 0.82 },

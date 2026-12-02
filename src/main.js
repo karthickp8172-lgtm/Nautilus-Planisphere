@@ -15,6 +15,8 @@
     const difficultyEl = document.getElementById("hud-difficulty");
     const puzzleEl = document.getElementById("hud-puzzle");
     const objectiveEl = document.getElementById("hud-objective");
+    const survivalScoreEl = document.getElementById("hud-survival-score");
+    const timerEl = document.getElementById("hud-timer");
     const alignEl = document.getElementById("hud-align");
     const depthEl = document.getElementById("hud-depth");
     const pressureEl = document.getElementById("hud-pressure");
@@ -63,6 +65,11 @@
         bearingDeg,
         zoom,
         difficultyLabel,
+        survivalDifficultyLabel,
+        isSurvivalChallenge,
+        survivalScore,
+        consecutivePuzzles,
+        survivalTimeRemaining,
         puzzleNumber,
         stageIndex,
         stageCount,
@@ -96,7 +103,10 @@
           zoomEl.textContent = `Zoom: ${zoom.toFixed(2)}×`;
         }
         if (difficultyEl && difficultyLabel) {
-          const upper = difficultyLabel.toUpperCase();
+          const upper = (isSurvivalChallenge && survivalDifficultyLabel
+            ? survivalDifficultyLabel
+            : difficultyLabel
+          ).toUpperCase();
           difficultyEl.textContent = upper;
           difficultyEl.className = `hud-difficulty is-${difficultyLabel.toLowerCase()}`;
         }
@@ -109,7 +119,24 @@
               : `Puzzle: ${puzzleNumber}/${totalConstellations}${stageSuffix}`;
         }
         if (objectiveEl) {
-          objectiveEl.textContent = `Cleared: ${constellationsCompleted}/${totalConstellations}`;
+          objectiveEl.textContent = isSurvivalChallenge
+            ? `Streak: ${consecutivePuzzles || 0}/${totalConstellations}`
+            : `Cleared: ${constellationsCompleted}/${totalConstellations}`;
+        }
+        if (survivalScoreEl) {
+          survivalScoreEl.classList.toggle("is-hidden", !isSurvivalChallenge);
+          if (isSurvivalChallenge) {
+            survivalScoreEl.textContent = `Score: ${Math.round(survivalScore || 0).toLocaleString()}`;
+          }
+        }
+        if (timerEl) {
+          const showTimer = Boolean(isSurvivalChallenge && typeof survivalTimeRemaining === "number");
+          timerEl.classList.toggle("is-hidden", !showTimer);
+          if (showTimer) {
+            const secs = Math.max(0, Math.ceil(survivalTimeRemaining));
+            timerEl.textContent = `Time: ${secs}s`;
+            timerEl.classList.toggle("is-low-time", secs <= 25 && !portalActive && !levelCompleted);
+          }
         }
         if (alignEl) {
           if (levelCompleted) {
@@ -195,12 +222,13 @@
           });
         }
       },
-      onLevelFailed: ({ level, reason }) => {
+      onLevelFailed: ({ level, reason, stats }) => {
         if (menuController) {
           menuController.showOutcome({
             type: "failed",
             level,
             reason,
+            stats,
           });
         }
       },

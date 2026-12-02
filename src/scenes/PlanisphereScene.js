@@ -143,11 +143,17 @@
       this.parallaxX = 0;
       this.parallaxY = 0;
       this.pressure = this.pressureSystem.pressure;
-      this.peakPressure = 0;
+      this.peakPressure = this.pressure;
       this.currentDepthMeters = this.levelConfig.baseDepthMeters || 420;
       this.maxDepthMeters = this.currentDepthMeters;
       this.surgesSurvived = 0;
       this.ventsUsed = 0;
+      this.survivalScore = 0;
+      this.consecutivePuzzles = 0;
+      this.survivalMultiplier = 1;
+      this.survivalTimeRemaining = this.levelConfig.isSurvivalChallenge
+        ? Number(this.levelConfig.survivalTimeLimitSec || 135)
+        : null;
       this._lastPatternId = patterns.length > 0 ? patterns[0].id : null;
       this._lastStageKey = patterns.length > 0 ? `${patterns[0].id}:0` : null;
       this.levelElapsed = 0;
@@ -160,6 +166,15 @@
       this.burstParticles = [];
       this.callouts = [];
       this.successBanner = null;
+      if (this.levelConfig.isSurvivalChallenge) {
+        this.callouts.push({
+          angle: ZENITH_ANGLE,
+          ringFrac: 0.48,
+          text: "CRITICAL PRESSURE — VENT [V] OR ALIGN!",
+          life: 0,
+          maxLife: 2.0,
+        });
+      }
       this.outcome = null;
       this._metricsTimer = 0;
       this._emitMetrics();
@@ -226,6 +241,20 @@
 
       this.levelElapsed += dt;
       this._hazardBuzzCooldown = Math.max(0, this._hazardBuzzCooldown - dt);
+
+      if (
+        this.levelConfig.isSurvivalChallenge &&
+        !this.portalActive &&
+        this.survivalTimeRemaining !== null
+      ) {
+        this.survivalTimeRemaining = Math.max(0, this.survivalTimeRemaining - dt);
+        if (this.survivalTimeRemaining <= 0) {
+          this._triggerLevelFailed(
+            "Survival countdown expired before all six-node constellations stabilized."
+          );
+          return;
+        }
+      }
 
       const isPrecision =
         input.isKeyDown("ShiftLeft") || input.isKeyDown("ShiftRight");
@@ -405,10 +434,18 @@
 
         if (result.misalignedAttempt) {
           this.flashAlpha = Math.max(this.flashAlpha, 0.12);
+          let calloutText = "MISALIGNED — ADJUST DIAL";
+          if (this.levelConfig.isSurvivalChallenge) {
+            this.survivalMultiplier = 1;
+            this.pressureSystem.addPressure(3.5);
+            this.pressure = this.pressureSystem.pressure;
+            this.peakPressure = Math.max(this.peakPressure, this.pressure);
+            calloutText = "MISALIGNED — +3.5% PRESSURE";
+          }
           this.callouts.push({
             angle: ZENITH_ANGLE,
             ringFrac: 0.42,
-            text: "MISALIGNED — ADJUST DIAL",
+            text: calloutText,
             life: 0,
             maxLife: 1.05,
           });
@@ -579,18 +616,9 @@
         }
 
         if (pEvents.breached) {
-          this.outcome = "failed";
-          this._emitMetrics();
-          if (this.soundCue) {
-            this.soundCue.playBack();
-          }
-          if (this.onLevelFailed) {
-            this.onLevelFailed({
-              level: this.currentLevel,
-              sectorName: this.sectorName,
-              reason: "Abyssal hull pressure remained at 100% critical overload too long.",
-            });
-          }
+          this._triggerLevelFailed(
+            "Abyssal hull pressure remained at 100% critical overload too long."
+          );
           return;
         }
       }
@@ -626,10 +654,23 @@
      */
     _onConstellationRecognized(pattern) {
       let stabilizedByMatch = false;
+      const reliefAmount = this.levelConfig.isSurvivalChallenge ? 34 : 28;
       if (this.levelConfig.hasPressureGauge) {
-        const { recoveredToSafe } = this.pressureSystem.reducePressure(28);
+        const { recoveredToSafe } = this.pressureSystem.reducePressure(reliefAmount);
         this.pressure = this.pressureSystem.pressure;
         stabilizedByMatch = recoveredToSafe;
+      }
+
+      let gainedScore = 0;
+      if (this.levelConfig.isSurvivalChallenge) {
+        this.consecutivePuzzles += 1;
+        this.pressureSystem.setSurvivalTier(this.consecutivePuzzles);
+        if (this.survivalTimeRemaining !== null) {
+          this.survivalTimeRemaining = Math.min(180, this.survivalTimeRemaining + 8);
+        }
+        gainedScore = Math.round(350 * this.survivalMultiplier + (100 - this.pressure) * 2);
+        this.survivalScore += gainedScore;
+        this.survivalMultiplier = Math.min(4, this.survivalMultiplier + 0.5);
       }
 
       this.flashAlpha = 0.28;
@@ -647,14 +688,18 @@
       this.callouts.push({
         angle: ZENITH_ANGLE,
         ringFrac: 0.35,
-        text: `${pattern.name.toUpperCase()} MATCHED`,
+        text: this.levelConfig.isSurvivalChallenge
+          ? `${pattern.name.toUpperCase()} (+${gainedScore} PTS)`
+          : `${pattern.name.toUpperCase()} MATCHED`,
         life: 0,
         maxLife: 1.35,
       });
 
       this.successBanner = {
         title: `${pattern.name.toUpperCase()} RECOGNIZED`,
-        subtitle: `Constellation ${this.recognizer.completedCount} of ${this.recognizer.totalCount} Complete`,
+        subtitle: this.levelConfig.isSurvivalChallenge
+          ? `Streak ${this.consecutivePuzzles}/${this.recognizer.totalCount} • +${gainedScore} PTS • -${reliefAmount}% Pressure`
+          : `Constellation ${this.recognizer.completedCount} of ${this.recognizer.totalCount} Complete`,
         life: 0,
         maxLife: 1.8,
       };
@@ -801,6 +846,34 @@
           maxDepthMeters: this.maxDepthMeters,
           surgesSurvived: this.surgesSurvived,
           ventsUsed: this.ventsUsed,
+          survivalScore: this.survivalScore,
+          consecutivePuzzles: this.consecutivePuzzles,
+        });
+      }
+    }
+
+    _triggerLevelFailed(reason) {
+      this.outcome = "failed";
+      this._emitMetrics();
+      if (this.soundCue) {
+        this.soundCue.playBack();
+      }
+      if (this.onLevelFailed) {
+        this.onLevelFailed({
+          level: this.currentLevel,
+          sectorName: this.sectorName,
+          reason,
+          stats: {
+            elapsed: this.levelElapsed,
+            constellationsCompleted: this.recognizer ? this.recognizer.completedCount : 0,
+            totalConstellations: this.recognizer ? this.recognizer.totalCount : 0,
+            peakPressure: this.peakPressure,
+            maxDepthMeters: this.maxDepthMeters,
+            surgesSurvived: this.surgesSurvived,
+            ventsUsed: this.ventsUsed,
+            survivalScore: this.survivalScore,
+            consecutivePuzzles: this.consecutivePuzzles,
+          },
         });
       }
     }
@@ -1808,11 +1881,20 @@
       const bearingDeg = rawDeg < 0 ? rawDeg + 360 : rawDeg;
       const rec = this.recognizer;
       const pattern = rec ? rec.currentPattern : null;
+      const tierNumerals = ["I", "II", "III", "IV", "V", "MAX"];
+      const survivalDiff = this.levelConfig.isSurvivalChallenge
+        ? `${this.levelConfig.difficultyLabel} ${tierNumerals[Math.min(5, this.consecutivePuzzles)]}`
+        : this.levelConfig.difficultyLabel;
 
       this.onMetrics({
         bearingDeg,
         zoom: this.zoom,
         difficultyLabel: this.levelConfig.difficultyLabel,
+        survivalDifficultyLabel: survivalDiff,
+        isSurvivalChallenge: Boolean(this.levelConfig.isSurvivalChallenge),
+        survivalScore: this.survivalScore,
+        consecutivePuzzles: this.consecutivePuzzles,
+        survivalTimeRemaining: this.survivalTimeRemaining,
         puzzleNumber: rec ? Math.min(rec.totalCount, rec.activeIndex + 1) : 1,
         stageIndex: rec ? rec.activeStageIndex + 1 : 1,
         stageCount: rec ? rec.stageCount : 1,

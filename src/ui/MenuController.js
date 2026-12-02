@@ -274,16 +274,22 @@
         }
       } else {
         if (this.outcomeEyebrow) {
-          this.outcomeEyebrow.textContent = `${cfg.code} // CRITICAL PRESSURE`;
+          this.outcomeEyebrow.textContent = cfg.isSurvivalChallenge
+            ? `${cfg.code} // EXTREME SURVIVAL FAILED`
+            : `${cfg.code} // CRITICAL PRESSURE`;
         }
         if (this.outcomeTitle) {
-          this.outcomeTitle.textContent = "Hull Pressure Overload";
+          this.outcomeTitle.textContent = cfg.isSurvivalChallenge
+            ? "Survival Protocol Failed"
+            : "Hull Pressure Overload";
         }
         if (this.outcomeDesc) {
           this.outcomeDesc.textContent =
             reason || "Abyssal pressure exceeded hull limits before all nodes locked.";
         }
-        if (this.outcomeStats) {
+        if (cfg.isSurvivalChallenge && stats) {
+          this._renderOutcomeStats(cfg, stats);
+        } else if (this.outcomeStats) {
           this.outcomeStats.classList.add("is-hidden");
           this.outcomeStats.innerHTML = "";
         }
@@ -292,7 +298,7 @@
         }
         if (this.outcomeRetryBtn) {
           const label = this.outcomeRetryBtn.querySelector(".sci-btn__label");
-          if (label) label.textContent = "Retry Level";
+          if (label) label.textContent = cfg.isSurvivalChallenge ? "Restart Survival" : "Retry Level";
         }
       }
 
@@ -308,20 +314,27 @@
         return;
       }
 
-      const items = [
+      const items = [];
+      if (cfg.isSurvivalChallenge && typeof stats.survivalScore === "number") {
+        items.push({
+          label: "Survival Score",
+          value: Number(stats.survivalScore || 0).toLocaleString(),
+        });
+      }
+      items.push(
         {
-          label: "Puzzles Cleared",
+          label: cfg.isSurvivalChallenge ? "Consecutive Clears" : "Puzzles Cleared",
           value: `${stats.constellationsCompleted || 0} / ${stats.totalConstellations || 0}`,
         },
         {
-          label: "Clear Time",
+          label: cfg.isSurvivalChallenge ? "Survival Time" : "Clear Time",
           value: `${Number(stats.elapsed || 0).toFixed(1)}s`,
         },
         {
           label: "Max Depth",
           value: `${Math.round(Number(stats.maxDepthMeters || cfg.baseDepthMeters || 420)).toLocaleString()} m`,
-        },
-      ];
+        }
+      );
 
       if (cfg.hasPressureGauge) {
         items.push({
